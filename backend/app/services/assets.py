@@ -231,8 +231,17 @@ def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
 
 
 def list_assets(
-    db: Session, space_id: uuid.UUID, f: Filters, *, cursor: str | None, limit: int, order: str = "desc"
+    db: Session,
+    space_id: uuid.UUID,
+    f: Filters,
+    *,
+    cursor: str | None,
+    limit: int,
+    order: str = "desc",
+    offset: int = 0,
 ) -> tuple[list[Asset], str | None]:
+    """Una página de la línea temporal. Con ``cursor`` sigue donde acabó la anterior; con ``offset``
+    salta a cualquier posición (la web lo usa para cargar solo el tramo que se ve)."""
     if f.album_id is not None and order == "album":
         return _list_manual(db, space_id, f, cursor=cursor, limit=limit)
     stmt = apply_filters(select(Asset), space_id, f)
@@ -250,6 +259,8 @@ def list_assets(
         stmt = stmt.order_by(Asset.taken_at_local.desc(), Asset.id.desc())
     else:
         stmt = stmt.order_by(Asset.taken_at_local.asc(), Asset.id.asc())
+    if offset and not cursor:
+        stmt = stmt.offset(offset)
     rows = list(db.scalars(stmt.limit(limit + 1)))
     next_cursor = encode_cursor(rows[limit - 1]) if len(rows) > limit else None
     return rows[:limit], next_cursor
@@ -268,6 +279,14 @@ def month_counts(db: Session, space_id: uuid.UUID, f: Filters) -> list[tuple[int
     stmt = apply_filters(select(year, month, func.count()), space_id, f).group_by(year, month)
     rows = db.execute(stmt.order_by(year.desc(), month.desc())).all()
     return [(int(y), int(m), int(c)) for y, m, c in rows]
+
+
+def day_counts(db: Session, space_id: uuid.UUID, f: Filters) -> list[tuple[date, int]]:
+    """(día, número) de lo más reciente a lo más antiguo: con esto la web dibuja la línea temporal
+    entera (cabeceras y huecos) sin descargar todos los elementos."""
+    day = func.date(Asset.taken_at_local)
+    stmt = apply_filters(select(day, func.count()), space_id, f).group_by(day)
+    return [(d, int(c)) for d, c in db.execute(stmt.order_by(day.desc())).all()]
 
 
 def cursor_for_date(db: Session, space_id: uuid.UUID, f: Filters, before: date) -> str | None:
