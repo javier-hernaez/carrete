@@ -327,3 +327,92 @@
   font-size: var(--text-sm);
   cursor: pointer;
 }
+
+/* Hueco de un elemento que aún no ha llegado: ocupa su sitio para que la página no salte. */
+.thumbPending {
+  background: var(--color-surface-2);
+  animation: pending 1.4s var(--ease-out) infinite alternate;
+}
+
+@keyframes pending {
+  to {
+    background: var(--color-surface-3);
+  }
+}
+
+/* Asa de desplazamiento rápido. Solo el asa recibe toques: el resto deja pasar a las fotos. */
+.scrubber {
+  position: fixed;
+  z-index: 5;
+  top: calc(var(--header-height) + env(safe-area-inset-top) + var(--space-2));
+  right: 0;
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 56px + var(--space-6));
+  width: 48px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+
+.scrubber[data-visible] {
+  opacity: 1;
+}
+
+.scrubberHandle {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.scrubber[data-visible] .scrubberHandle {
+  pointer-events: auto;
+}
+
+.scrubberHandle[data-dragging] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: grabbing;
+}
+
+.scrubberLabel {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + var(--space-2));
+  transform: translateY(-50%);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.scrubberLabel::first-letter {
+  text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .scrubber {
+    bottom: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumbPending {
+    animation: none;
+  }
+}

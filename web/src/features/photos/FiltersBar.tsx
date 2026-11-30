@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
 import { SelectField, TextField } from "../../design-system/components/Field";
-import { activeCount, readFilters, tagCount } from "./filters";
+import { activeCount, quickCount, readFilters, tagCount } from "./filters";
 import styles from "./photos.module.css";
 
 const KEYS = [
@@ -24,8 +24,8 @@ const KEYS = [
   "sin-etiqueta",
 ];
 
-export function FiltersBar({ hideState = false }: { hideState?: boolean }) {
-  const { space } = useSession();
+export function FiltersBar({ hideState = false, quick = false }: { hideState?: boolean; quick?: boolean }) {
+  const { space, me } = useSession();
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   const members = useQuery({
@@ -42,8 +42,9 @@ export function FiltersBar({ hideState = false }: { hideState?: boolean }) {
     setParams(next, { replace: true });
   };
   const count = activeCount(filters);
-  // Las etiquetas se filtran con sus fichas, fuera del desplegable: no hace falta abrirlo por ellas.
-  const hidden = count - tagCount(filters);
+  // Las etiquetas (y, en Fotos, los filtros rápidos) tienen sus fichas fuera del desplegable: no hace
+  // falta abrirlo por ellas.
+  const hidden = count - tagCount(filters) - (quick ? quickCount(filters, me.id) : 0);
   return (
     <details className={styles.filters} open={hidden > 0}>
       <summary className={styles.filtersSummary}>Filtros{hidden ? ` (${hidden})` : ""}</summary>

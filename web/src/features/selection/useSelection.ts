@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 /** Selección múltiple de la cuadrícula: clic, Mayús+clic para rangos, día entero, deslizar el dedo. */
-export function useSelection(ids: string[]) {
+export function useSelection(ids: readonly string[]) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [anchor, setAnchor] = useState<number | null>(null);
 
@@ -13,7 +13,8 @@ export function useSelection(ids: string[]) {
         const next = new Set(current);
         if (event.shiftKey && anchor !== null) {
           const [from, to] = anchor < index ? [anchor, index] : [index, anchor];
-          for (const each of ids.slice(from, to + 1)) next.add(each);
+          // Puede haber huecos ("") de lo que aún no se ha cargado.
+          for (const each of ids.slice(from, to + 1)) if (each) next.add(each);
         } else if (next.has(id)) next.delete(id);
         else next.add(id);
         return next;
@@ -42,5 +43,12 @@ export function useSelection(ids: string[]) {
 
   const replace = useCallback((next: Set<string>) => setSelected(next), []);
 
-  return { selected, toggle, toggleMany, replace, clear, selectAll: () => setSelected(new Set(ids)) };
+  return {
+    selected,
+    toggle,
+    toggleMany,
+    replace,
+    clear,
+    selectAll: () => setSelected(new Set(ids.filter(Boolean))),
+  };
 }

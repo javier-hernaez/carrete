@@ -1,7 +1,8 @@
 import { useSearchParams } from "react-router";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
+import type { AssetItem } from "../../api/client";
 import { canEdit, useSession } from "../../app/session";
 import { Alert } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
@@ -10,9 +11,10 @@ import { t } from "../../i18n";
 import { readFilters, activeCount, withTags } from "./filters";
 import { FiltersBar } from "./FiltersBar";
 import { formatMonth } from "./format";
-import { Grid } from "./Grid";
+import { Grid, type GridController } from "./Grid";
 import styles from "./photos.module.css";
-import { useAssets, useTimeline } from "./useAssets";
+import { QuickFilters } from "./QuickFilters";
+import { monthsOf, useTimelineWindow } from "./useTimelineWindow";
 import { SelectionBar } from "../selection/SelectionBar";
 import { useSelection } from "../selection/useSelection";
 import { Viewer } from "./Viewer";
@@ -37,23 +39,33 @@ export function PhotosPage() {
 function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }) {
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
-  const start = params.get("desde") ?? undefined;
-  const assets = useAssets(spaceId, filters, start);
-  const timeline = useTimeline(spaceId, filters);
+  const assets = useTimelineWindow(spaceId, filters);
+  const months = useMemo(() => monthsOf(assets.days), [assets.days]);
+  const grid = useRef<GridController | null>(null);
   const viewing = params.get("ver");
-  const ids = useMemo(() => assets.items.map((a) => a.id), [assets.items]);
+  const ids = useMemo(() => assets.items.map((a) => a?.id ?? ""), [assets.items]);
+  const loaded = useMemo(() => assets.items.filter((a): a is AssetItem => !!a), [assets.items]);
   const selection = useSelection(ids);
-  const index = viewing ? assets.items.findIndex((a) => a.id === viewing) : -1;
+  const index = viewing ? ids.indexOf(viewing) : -1;
   const tags = useTags(spaceId);
   const random = useRandomPick(spaceId);
   // El recuerdo al azar puede no estar entre lo cargado de la lista: se abre en un visor propio.
   const randomOpen = index < 0 && !!viewing && random.data?.id === viewing ? random.data : null;
-  const showRandom = activeCount(filters) === 0 && !start;
+  const showRandom = activeCount(filters) === 0;
+  const { ensure } = assets;
+
+  // Con el visor abierto, las vecinas ya cargadas: pasar de foto no se queda en un hueco.
+  useEffect(() => {
+    if (index >= 0) ensure(Math.max(0, index - 40), index + 40);
+  }, [index, ensure]);
 
   const open = (i: number) => {
     const next = new URLSearchParams(params);
     const id = assets.items[i]?.id;
-    if (!id) return;
+    if (!id) {
+      ensure(i, i);
+      return;
+    }
     next.set("ver", id);
     // La primera apertura añade una entrada al historial: «atrás» cierra el visor.
     setParams(next, { replace: viewing !== null });
@@ -63,16 +75,8 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
     next.delete("ver");
     setParams(next, { replace: true });
   };
-  const jump = (year: number, month: number) => {
-    const next = new URLSearchParams(params);
-    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    next.set("desde", `${year}-${String(month).padStart(2, "0")}-${lastDay}`);
-    next.delete("ver");
-    setParams(next);
-    window.scrollTo({ top: 0 });
-  };
 
-  const total = timeline.data?.total;
+  const total = assets.total;
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -81,19 +85,19 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
             ? ""
             : `${total.toLocaleString("es")} ${total === 1 ? "elemento" : "elementos"}`}
         </p>
-        {(timeline.data?.months.length ?? 0) > 1 && (
+        {months.length > 1 && (
           <label className={styles.jump}>
             <span className="visually-hidden">Ir a</span>
             <select
               value=""
               onChange={(e) => {
-                const [y, m] = e.target.value.split("-").map(Number);
-                if (y && m) jump(y, m);
+                const month = months[Number(e.target.value)];
+                if (month) grid.current?.scrollToItem(month.first);
               }}
             >
               <option value="">Ir a…</option>
-              {timeline.data?.months.map((m) => (
-                <option key={`${m.year}-${m.month}`} value={`${m.year}-${m.month}`}>
+              {months.map((m, i) => (
+                <option key={`${m.year}-${m.month}`} value={i}>
                   {formatMonth(m.year, m.month)} ({m.count})
                 </option>
               ))}
@@ -111,31 +115,16 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
           }}
         />
       )}
+      <QuickFilters />
       <TagFilter
         tags={tags.data ?? []}
         selected={filters.etiquetas}
         untagged={filters.sinEtiqueta}
         onChange={(next) => setParams(withTags(params, next), { replace: true })}
       />
-      <FiltersBar />
-      {start && (
-        <Alert>
-          Mostrando desde {start}.{" "}
-          <button
-            type="button"
-            className={styles.linkButton}
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.delete("desde");
-              setParams(next);
-            }}
-          >
-            Volver a lo más reciente
-          </button>
-        </Alert>
-      )}
-      {assets.isError && <Alert tone="danger">{errorMessage(assets.error)}</Alert>}
-      {assets.isSuccess && assets.items.length === 0 ? (
+      <FiltersBar quick />
+      {assets.error && <Alert tone="danger">{errorMessage(assets.error)}</Alert>}
+      {assets.isSuccess && total === 0 ? (
         activeCount(filters) > 0 ? (
           <EmptyState title="Nada con estos filtros">Prueba a quitar alguno.</EmptyState>
         ) : (
@@ -144,23 +133,23 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
       ) : (
         <Grid
           items={assets.items}
-          hasMore={assets.hasNextPage}
-          loadMore={() => {
-            if (!assets.isFetchingNextPage) void assets.fetchNextPage();
-          }}
+          days={assets.days}
+          onRange={ensure}
           onOpen={open}
           selected={editor ? selection.selected : undefined}
           onToggle={editor ? selection.toggle : undefined}
           onSelectDay={editor ? selection.toggleMany : undefined}
           onReplace={editor ? selection.replace : undefined}
           dayActions="selecting"
+          scrubber
+          controllerRef={grid}
         />
       )}
       {selection.selected.size > 0 && (
         <SelectionBar
           spaceId={spaceId}
           ids={[...selection.selected]}
-          items={assets.items}
+          items={loaded}
           onClear={selection.clear}
           onSelectAll={selection.selectAll}
         />

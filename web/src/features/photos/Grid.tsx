@@ -1,20 +1,34 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 
-import type { AssetItem } from "../../api/client";
+import type { AssetItem, DayCount } from "../../api/client";
 import { dayKey, formatDay } from "./format";
 import styles from "./photos.module.css";
+import { Scrubber } from "./Scrubber";
 import { Thumb } from "./Thumb";
 import { usePressSelect } from "./usePressSelect";
 
 type Row =
-  | { type: "header"; key: string; label: string; ids: string[] }
-  | { type: "cells"; key: string; items: { asset: AssetItem; index: number }[] };
+  | { type: "header"; key: string; day: string; label: string; start: number; count: number }
+  | { type: "cells"; key: string; day: string; start: number; count: number };
+
+export interface GridController {
+  /** Lleva la página a la cabecera del día del elemento ``index``. */
+  scrollToItem: (index: number) => void;
+}
 
 interface GridProps {
-  items: AssetItem[];
-  hasMore: boolean;
-  loadMore: () => void;
+  /** Puede tener huecos (``undefined``) donde aún no ha llegado el elemento: se ve un marcador. */
+  items: ReadonlyArray<AssetItem | undefined>;
+  /**
+   * Cuántos hay cada día. Con esto la cuadrícula ocupa desde el principio su altura total y cada
+   * cabecera está en su sitio aunque falte por cargar casi todo. Sin esto, se agrupa lo cargado.
+   */
+  days?: readonly DayCount[] | undefined;
+  /** Tramo visible (con margen), para cargar lo que falte en él. */
+  onRange?: ((from: number, to: number) => void) | undefined;
+  hasMore?: boolean;
+  loadMore?: () => void;
   onOpen: (index: number) => void;
   selected?: ReadonlySet<string> | undefined;
   onToggle?: ((index: number, event: { shiftKey: boolean }) => void) | undefined;
@@ -25,7 +39,14 @@ interface GridProps {
   dayActions?: "always" | "selecting";
   /** Casillas siempre visibles (en Revisar), no solo al pasar el ratón. */
   showChecks?: boolean;
+  /** Barra lateral para arrastrar y llegar en un momento a cualquier fecha. */
+  scrubber?: boolean;
+  controllerRef?: MutableRefObject<GridController | null>;
 }
+
+const HEADER = 48;
+/** Margen alrededor de lo visible que se pide por adelantado: al bajar ya está cargado. */
+const AHEAD = 120;
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -51,13 +72,28 @@ function useWidth() {
   return { ref, width: width || 960, top };
 }
 
+/** Días a partir de lo cargado (cuando no se conocen de antemano). */
+function daysOf(items: ReadonlyArray<AssetItem | undefined>): DayCount[] {
+  const out: DayCount[] = [];
+  for (const asset of items) {
+    if (!asset) continue;
+    const day = dayKey(asset.taken_at);
+    const last = out[out.length - 1];
+    if (last?.day === day) last.count++;
+    else out.push({ day, count: 1 });
+  }
+  return out;
+}
+
 /**
  * Cuadrícula agrupada por días y virtualizada: solo existen en el DOM las filas visibles,
  * así que se mueve con fluidez aunque el espacio tenga decenas de miles de elementos.
  */
 export function Grid({
   items,
-  hasMore,
+  days,
+  onRange,
+  hasMore = false,
   loadMore,
   onOpen,
   selected,
@@ -66,12 +102,14 @@ export function Grid({
   onReplace,
   dayActions = "always",
   showChecks = false,
+  scrubber = false,
+  controllerRef,
 }: GridProps) {
   const selecting = (selected?.size ?? 0) > 0;
   const { ref, width, top: offsetTop } = useWidth();
   usePressSelect(ref, {
     enabled: !!onReplace,
-    ids: () => items.map((i) => i.id),
+    ids: () => items.map((i) => i?.id ?? ""),
     selected: () => selected ?? new Set(),
     replace: (next) => onReplace?.(next),
   });
@@ -80,103 +118,149 @@ export function Grid({
   const gap = 3;
   const cell = (width - gap * (columns - 1)) / columns;
 
+  const groups = useMemo(() => days ?? daysOf(items), [days, items]);
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
-    let current: { asset: AssetItem; index: number }[] = [];
-    let currentDay = "";
-    let header: Extract<Row, { type: "header" }> | null = null;
-    const flush = () => {
-      for (let i = 0; i < current.length; i += columns) {
-        out.push({ type: "cells", key: `${currentDay}-${i}`, items: current.slice(i, i + columns) });
+    let index = 0;
+    for (const { day, count } of groups) {
+      out.push({ type: "header", key: `h-${index}`, day, label: formatDay(day), start: index, count });
+      for (let i = 0; i < count; i += columns) {
+        out.push({
+          type: "cells",
+          key: `c-${index + i}`,
+          day,
+          start: index + i,
+          count: Math.min(columns, count - i),
+        });
       }
-      current = [];
-    };
-    items.forEach((asset, index) => {
-      const day = dayKey(asset.taken_at);
-      if (day !== currentDay) {
-        flush();
-        currentDay = day;
-        header = { type: "header", key: `h-${day}`, label: formatDay(day), ids: [] };
-        out.push(header);
-      }
-      header?.ids.push(asset.id);
-      current.push({ asset, index });
-    });
-    flush();
+      index += count;
+    }
     return out;
-  }, [items, columns]);
+  }, [groups, columns]);
 
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
-    estimateSize: (i) => (rows[i]?.type === "header" ? 48 : cell + gap),
+    estimateSize: (i) => (rows[i]?.type === "header" ? HEADER : cell + gap),
     overscan: 8,
     scrollMargin: offsetTop,
   });
   const virtualRows = virtualizer.getVirtualItems();
+  const first = virtualRows[0];
   const last = virtualRows[virtualRows.length - 1];
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     virtualizer.measure();
   }, [cell, virtualizer]);
 
   useEffect(() => {
-    if (last && hasMore && last.index >= rows.length - 6) loadMore();
+    if (loadMore && last && hasMore && last.index >= rows.length - 6) loadMore();
   }, [last, hasMore, rows.length, loadMore]);
 
+  // Mientras se arrastra la barra no se pide nada: se pasaría por cientos de páginas que no se ven.
+  const from = first ? rows[first.index]?.start : undefined;
+  const lastRow = last ? rows[last.index] : undefined;
+  const to = lastRow ? lastRow.start + lastRow.count : undefined;
+  useEffect(() => {
+    if (!onRange || dragging || from === undefined || to === undefined) return;
+    onRange(Math.max(0, from - AHEAD), to + AHEAD);
+  }, [onRange, dragging, from, to]);
+
+  useEffect(() => {
+    if (!controllerRef) return;
+    controllerRef.current = {
+      scrollToItem: (index) => {
+        const row = rows.findIndex((r) => r.type === "header" && index < r.start + r.count);
+        if (row >= 0) virtualizer.scrollToIndex(row, { align: "start" });
+      },
+    };
+  }, [controllerRef, rows, virtualizer]);
+
+  const total = virtualizer.getTotalSize();
   return (
-    <div
-      ref={ref}
-      className={styles.grid}
-      style={{ height: virtualizer.getTotalSize() }}
-      data-selecting={selecting ? "" : undefined}
-      data-checks={showChecks ? "" : undefined}
-    >
-      {virtualRows.map((v) => {
-        const row = rows[v.index];
-        if (!row) return null;
-        const top = v.start - virtualizer.options.scrollMargin;
-        if (row.type === "header") {
+    <>
+      <div
+        ref={ref}
+        className={styles.grid}
+        style={{ height: total }}
+        data-selecting={selecting ? "" : undefined}
+        data-checks={showChecks ? "" : undefined}
+      >
+        {virtualRows.map((v) => {
+          const row = rows[v.index];
+          if (!row) return null;
+          const top = v.start - virtualizer.options.scrollMargin;
+          if (row.type === "header") {
+            const ids = onSelectDay ? dayIds(items, row.start, row.count) : [];
+            return (
+              <div
+                key={row.key}
+                className={styles.dayHeader}
+                style={{ transform: `translateY(${top}px)`, height: HEADER }}
+              >
+                <h2 className={styles.dayTitle}>{row.label}</h2>
+                {onSelectDay && ids.length > 0 && (dayActions === "always" || selecting) && (
+                  <button type="button" className={styles.dayAction} onClick={() => onSelectDay(ids)}>
+                    {ids.every((id) => selected?.has(id)) ? "Quitar el día" : "Seleccionar el día"}
+                  </button>
+                )}
+              </div>
+            );
+          }
+          const cells: number[] = [];
+          for (let i = row.start; i < row.start + row.count; i++) cells.push(i);
           return (
             <div
               key={row.key}
-              className={styles.dayHeader}
-              style={{ transform: `translateY(${top}px)`, height: 48 }}
+              className={styles.row}
+              style={{
+                transform: `translateY(${top}px)`,
+                gridTemplateColumns: `repeat(${columns}, ${cell}px)`,
+                gap,
+                height: cell,
+              }}
             >
-              <h2 className={styles.dayTitle}>{row.label}</h2>
-              {onSelectDay && (dayActions === "always" || selecting) && (
-                <button type="button" className={styles.dayAction} onClick={() => onSelectDay(row.ids)}>
-                  {row.ids.every((id) => selected?.has(id)) ? "Quitar el día" : "Seleccionar el día"}
-                </button>
-              )}
+              {cells.map((index) => {
+                const asset = items[index];
+                if (!asset) {
+                  return <div key={`hueco-${index}`} className={styles.thumbPending} data-index={index} />;
+                }
+                return (
+                  <Thumb
+                    key={asset.id}
+                    asset={asset}
+                    label={`${asset.kind === "video" ? "Vídeo" : "Foto"} del ${formatDay(dayKey(asset.taken_at))}, ${asset.taken_at.slice(11, 16)}`}
+                    selected={selected?.has(asset.id)}
+                    selecting={selecting}
+                    onActivate={() => onOpen(index)}
+                    onSelect={onToggle ? (e) => onToggle(index, e) : undefined}
+                    index={index}
+                  />
+                );
+              })}
             </div>
           );
-        }
-        return (
-          <div
-            key={row.key}
-            className={styles.row}
-            style={{
-              transform: `translateY(${top}px)`,
-              gridTemplateColumns: `repeat(${columns}, ${cell}px)`,
-              gap,
-              height: cell,
-            }}
-          >
-            {row.items.map(({ asset, index }) => (
-              <Thumb
-                key={asset.id}
-                asset={asset}
-                label={`${asset.kind === "video" ? "Vídeo" : "Foto"} del ${formatDay(dayKey(asset.taken_at))}, ${asset.taken_at.slice(11, 16)}`}
-                selected={selected?.has(asset.id)}
-                selecting={selecting}
-                onActivate={() => onOpen(index)}
-                onSelect={onToggle ? (e) => onToggle(index, e) : undefined}
-                index={index}
-              />
-            ))}
-          </div>
-        );
-      })}
-    </div>
+        })}
+      </div>
+      {scrubber && (
+        <Scrubber
+          height={total}
+          dayAt={(offset) => {
+            const v = virtualizer.getVirtualItemForOffset(offset);
+            return v ? rows[v.index]?.day : undefined;
+          }}
+          onDragging={setDragging}
+        />
+      )}
+    </>
   );
+}
+
+function dayIds(items: ReadonlyArray<AssetItem | undefined>, start: number, count: number): string[] {
+  const out: string[] = [];
+  for (let i = start; i < start + count; i++) {
+    const id = items[i]?.id;
+    if (id) out.push(id);
+  }
+  return out;
 }

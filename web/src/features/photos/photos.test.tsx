@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AssetItem } from "../../api/client";
 import {
@@ -113,6 +113,13 @@ describe("línea temporal y visor", () => {
           { year: 2022, month: 1, count: 1 },
         ],
       },
+      [`/api/v1/spaces/${SPACE_A}/days`]: {
+        total: 4,
+        days: [
+          { day: "2023-04-15", count: 2 },
+          { day: "2023-04-14", count: 2 },
+        ],
+      },
       [`/api/v1/spaces/${SPACE_A}/members`]: [],
       [`/api/v1/assets/${items[0]?.id ?? ""}`]: {
         ...items[0],
@@ -182,28 +189,54 @@ describe("línea temporal y visor", () => {
     );
   });
 
-  it("filtra y salta a un mes", async () => {
+  it("filtra, con fichas rápidas y salta a un mes", async () => {
     const calls: string[] = [];
+    const scrolls = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     api({
       [`/api/v1/spaces/${SPACE_A}/assets`]: (_: RequestInit, url: URL) => {
         calls.push(url.search);
         return { items, next_cursor: null };
       },
+      [`/api/v1/spaces/${SPACE_A}/days`]: {
+        total: 5,
+        days: [
+          { day: "2023-04-15", count: 2 },
+          { day: "2023-04-14", count: 2 },
+          { day: "2022-01-10", count: 1 },
+        ],
+      },
     });
     const user = userEvent.setup();
     renderAt("/");
-    await screen.findByText("4 elementos");
+    await screen.findByText("5 elementos");
+    // Se pide por posición, no todo de golpe; lo que aún no ha llegado ocupa su hueco.
+    await waitFor(() => expect(calls.some((c) => c.includes("offset=0"))).toBe(true));
+    await waitFor(() => expect(document.querySelectorAll("[data-index]")).toHaveLength(5));
+    expect(screen.getByRole("heading", { name: /10 de enero de 2022/i })).toBeInTheDocument();
+
+    const quick = screen.getByRole("group", { name: "Filtros rápidos" });
+    await user.click(within(quick).getByRole("button", { name: "Sin álbum" }));
+    await waitFor(() => expect(calls.at(-1)).toContain("no_album=true"));
+    await user.click(within(quick).getByRole("button", { name: "Subidas por mí" }));
+    await waitFor(() => expect(calls.at(-1)).toContain("uploaded_by=00000000-0000-7000-8000-000000000001"));
+    expect(within(quick).getByRole("button", { name: "Subidas por mí" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Están a la vista: no cuentan como filtros escondidos en el desplegable.
+    expect(screen.getByText("Filtros")).toBeInTheDocument();
+    await user.click(within(quick).getByRole("button", { name: "Sin álbum" }));
+    await waitFor(() => expect(calls.at(-1)).not.toContain("no_album"));
+
     await user.click(screen.getByText("Filtros"));
     await user.selectOptions(screen.getByLabelText("Tipo"), "video");
     await waitFor(() => expect(calls.some((c) => c.includes("kind=video"))).toBe(true));
     await user.click(screen.getByLabelText("Solo favoritas"));
     await waitFor(() => expect(calls.some((c) => c.includes("favorite=true"))).toBe(true));
     await user.click(screen.getByRole("button", { name: "Quitar filtros" }));
-    await user.selectOptions(screen.getByLabelText("Ir a"), "2022-1");
-    await waitFor(() => expect(calls.some((c) => c.includes("start=2022-01-31"))).toBe(true));
-    expect(screen.getByText(/Mostrando desde 2022-01-31/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Volver a lo más reciente" }));
-    expect(screen.queryByText(/Mostrando desde/)).not.toBeInTheDocument();
+    await waitFor(() => expect(calls.at(-1)).not.toContain("uploaded_by"));
+    await user.selectOptions(screen.getByLabelText("Ir a"), "enero 2022 (1)");
+    await waitFor(() => expect(scrolls).toHaveBeenCalled());
   });
 
   it("muestra un recuerdo al azar, cambia con «Otra» y se puede ocultar", async () => {

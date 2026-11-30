@@ -88,6 +88,11 @@ export function activeCount(f: PhotoFilters): number {
   );
 }
 
+/** Filtros que se ven como fichas («Sin álbum», «Subidas por mí»), fuera del desplegable. */
+export function quickCount(f: PhotoFilters, me: string): number {
+  return (f.sinAlbum ? 1 : 0) + (f.persona && f.persona === me ? 1 : 0);
+}
+
 export function tagCount(f: PhotoFilters): number {
   return f.etiquetas.length + (f.sinEtiqueta ? 1 : 0);
 }
