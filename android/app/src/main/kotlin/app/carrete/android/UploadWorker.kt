@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -22,11 +23,18 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Cola de subida en segundo plano: WorkManager + servicio en primer plano. Sigue con la pantalla
  * apagada, sobrevive a reinicios, reintenta con espera creciente y reanuda por trozos. Los vídeos
  * esperan a una red sin límite de datos si así está configurado (por defecto, sí).
+ *
+ * Desde Android 12, un reintento que arranca con la app cerrada no puede abrir el servicio en primer
+ * plano (``ForegroundServiceStartNotAllowedException``). Antes eso tumbaba el trabajo y la cola no
+ * seguía hasta volver a abrir la app; ahora sigue como trabajo normal en segundo plano. Si el sistema
+ * lo para al rato, WorkManager lo vuelve a lanzar y la subida tus continúa donde iba. Además,
+ * [ResumeWorker] mira cada 15 minutos si quedó algo pendiente.
  */
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val settings = AppSettings(context)
@@ -43,7 +51,13 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             if (!videosNow && store.pending().isNotEmpty()) enqueue(applicationContext, wifiOnly = true)
             return@withContext Result.success()
         }
-        setForeground(foreground(0, items.size, items.first().name))
+        try {
+            setForeground(foreground(0, items.size, items.first().name))
+        } catch (e: IllegalStateException) {
+            // Arranque en segundo plano sin permiso para un servicio en primer plano (Android 12+): se
+            // sube igual; el aviso de progreso sigue saliendo como notificación normal.
+            Log.i(TAG, "Subida en segundo plano sin servicio en primer plano: ${e.javaClass.simpleName}")
+        }
         val uploader = Uploader(CarreteApi(server, token), TusClient(server, token), store) { item ->
             if (Source.isContentUri(item.file)) UriSource(applicationContext, Uri.parse(item.file)) else FileSource(File(item.file))
         }
@@ -51,7 +65,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Android descarta las notificaciones de una app que pasa de ~5 por segundo, y entre las descartadas
         // podía caer el resumen final. Con muchas fotos pequeñas, el progreso se actualiza una vez por segundo.
         var lastProgress = 0L
-        items.forEachIndexed { index, item ->
+        for ((index, item) in items.withIndex()) {
+            if (isStopped) return@withContext Result.retry() // el sistema lo para: WorkManager lo relanza
             try {
                 uploader.upload(item) { sent ->
                     val now = SystemClock.elapsedRealtime()
@@ -66,6 +81,16 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 retry = true
             } catch (e: java.io.IOException) {
                 retry = true // red caída: se reintenta con la red de vuelta
+            } catch (e: SecurityException) {
+                // Se perdió el permiso sobre el original (carpeta quitada, app reinstalada): no volverá.
+                Log.w(TAG, "Sin permiso para leer ${item.name}", e)
+                store.finish(item, QueueItem.FAILED, "Sin permiso para leer el fichero")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                // Un fallo inesperado con un elemento no debe parar los demás ni la cola entera.
+                Log.w(TAG, "Fallo al subir ${item.name}", e)
+                retry = true
             }
         }
         if (!videosNow && store.pending().any { it.isVideo }) enqueue(applicationContext, wifiOnly = true)
@@ -98,7 +123,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 // El resumen de auditoría no es imprescindible.
             }
             val text = applicationContext.getString(R.string.upload_summary, summary.uploaded, summary.duplicates, summary.failed)
-            Log.i("CarreteUpload", "Lote terminado: $text")
+            Log.i(TAG, "Lote terminado: $text")
             notifications.cancel(PROGRESS_ID)
             notifications.notify(
                 SUMMARY_ID,
@@ -134,7 +159,9 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     companion object {
+        private const val TAG = "CarreteUpload"
         const val CHANNEL = "subidas"
+        const val WORK = "subidas"
         private const val PROGRESS_ID = 1
         private const val SUMMARY_ID = 2
         private const val PROGRESS_EVERY_MS = 1000L
@@ -148,16 +175,16 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             )
         }
 
-        fun enqueue(context: Context, wifiOnly: Boolean = false) {
+        fun enqueue(context: Context, wifiOnly: Boolean = false, policy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                 .build()
-            val request = OneTimeWorkRequestBuilder<UploadWorker>().setConstraints(constraints).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                if (wifiOnly) "subidas-wifi" else "subidas",
-                ExistingWorkPolicy.APPEND_OR_REPLACE,
-                request,
-            )
+            val request = OneTimeWorkRequestBuilder<UploadWorker>()
+                .setConstraints(constraints)
+                // Si el servidor no responde: 30 s, 1 min, 2 min… hasta 5 h; ResumeWorker acorta las esperas largas.
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(if (wifiOnly) "$WORK-wifi" else WORK, policy, request)
         }
     }
 }

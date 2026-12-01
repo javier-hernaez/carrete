@@ -6,5 +6,6 @@ class CarreteApp : Application() {
     override fun onCreate() {
         super.onCreate()
         UploadWorker.ensureChannel(this)
+        ResumeWorker.schedule(this)
     }
 }
