@@ -4,6 +4,22 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — Línea temporal entera y filtros rápidos
+
+- En Fotos, fichas «Sin álbum» y «Subidas por mí» siempre a la vista, combinables con el resto de
+  filtros.
+- La línea temporal ocupa desde el principio su altura total: primero llega cuántos elementos hay cada
+  día (`GET /days`) y luego solo las páginas del tramo que se ve (`offset` en `GET /assets`). Lo que aún
+  no ha llegado se ve como un hueco y, en cuanto llega, con su ThumbHash difuminado.
+- Asa para desplazarse rápido, como en la galería del móvil: aparece al desplazar, se arrastra y enseña
+  el mes; al soltar se carga solo lo que se ve. «Ir a…» lleva al mes sin recargar la lista.
+
+### Corregido — Subidas desde el móvil en segundo plano
+
+- App Android: la cola dejaba de reintentar con la app cerrada (Android 12+ no deja abrir el servicio
+  en primer plano desde segundo plano y el trabajo terminaba en fallo) y no seguía hasta volver a abrir
+  la app. Ahora sigue en segundo plano y, además, cada 15 minutos se comprueba si queda algo pendiente.
+
 ### Añadido — Etiquetas y revisar en bloque
 
 - Etiquetas en la web: «Etiquetas…» en el visor y en la selección (con «Personas», «Paisajes» y
