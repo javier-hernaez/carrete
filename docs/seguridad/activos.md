@@ -23,7 +23,7 @@
 
 | Servicio | Para qué | Qué ve | Cómo prescindir |
 |---|---|---|---|
-| Tailscale (Funnel) | Dirección pública con TLS | Metadatos de conexión; **no** el contenido (el TLS termina en el mini PC) | Entrar solo por la red privada de Tailscale, o cambiar de túnel (`CARRETE_PUBLIC_URL`) |
+| Cloudflare (túnel) | Dirección pública con TLS, sin abrir puertos | **El contenido**: el TLS termina en Cloudflare, que ve en claro lo que pasa por él (fotos, vídeos, peticiones). No lo guarda en caché: Carrete lo marca `private`/`no-store` | Entrar por una red privada (VPN) o un túnel que no descifre, y cambiar `CARRETE_PUBLIC_URL` |
 | GitHub (repositorio, Actions, GHCR) | Código, CI e imagen | El código; nunca datos ni secretos de producción | Construir la imagen en el equipo (`make image`) |
 | Proveedor de teselas del mapa (opcional) | Fondo del mapa | Las zonas del mapa que se miran; nunca fotos ni coordenadas exactas | Dejar `CARRETE_MAP_STYLE_URL` vacío |
 

@@ -27,7 +27,7 @@ GIB = 1024**3
 GB = 1000**3
 
 # 127.0.0.1 (el propio contenedor) y las redes privadas de Docker: por ahí llegan las peticiones que
-# reenvía tailscaled desde el puerto publicado. A nadie más se le cree la cabecera X-Forwarded-For.
+# reenvía el túnel (cloudflared) desde el puerto publicado. A nadie más se le cree X-Forwarded-For.
 DEFAULT_TRUSTED_PROXIES = "127.0.0.1/32,::1/128,172.16.0.0/12"
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -40,7 +40,7 @@ class Settings(BaseSettings):
 
     database_url: str = Field(description="URL de PostgreSQL, p. ej. postgresql+psycopg://u:c@db/carrete")
     secret_key: SecretStr = Field(description="Clave maestra; al menos 32 caracteres aleatorios")
-    public_url: str = Field(description="Dirección pública, p. ej. https://equipo.tailnet.ts.net:10000")
+    public_url: str = Field(description="Dirección pública, p. ej. https://carrete.tu-dominio.com")
 
     data_dir: Path = Path("/data")
     static_dir: Path | None = None

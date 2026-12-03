@@ -15,7 +15,7 @@ Rellena en `.env`:
 
 - `POSTGRES_PASSWORD` y `CARRETE_SECRET_KEY`: cada uno con `openssl rand -hex 32`. **Guárdalos en tu
   gestor de contraseñas**: sin `CARRETE_SECRET_KEY` no se pueden leer los secretos de segundo factor.
-- `CARRETE_PUBLIC_URL`: mientras no se active el Funnel, `http://127.0.0.1:8010`.
+- `CARRETE_PUBLIC_URL`: la dirección con la que se entra; mientras no haya túnel, `http://127.0.0.1:8010`.
 - `CARRETE_ROOT`: carpeta raíz, por defecto `/home/javier/carrete`, con `datos/` (fotos) y `copias/`
   (copias de seguridad) dentro. Van juntas para que la copia de originales use enlaces duros (ADR 0008).
 
@@ -157,7 +157,7 @@ persona (por defecto, al propietario del espacio). Lo que ya estaba no se duplic
 **Compilar** (dentro de Docker, sin instalar nada):
 
 ```sh
-CARRETE_PUBLIC_URL=https://javier-default-string.taila9c233.ts.net:10000 android/build.sh
+CARRETE_PUBLIC_URL=https://carrete.tu-dominio.com android/build.sh
 cp android/build/carrete.apk android/build/carrete-apk.json deploy/apk/
 make image && cd deploy && docker compose up -d
 ```
@@ -194,23 +194,27 @@ clave. Para que el CI firme igual, súbelas a GitHub (Settings → Secrets → A
 ## Llaves de acceso
 
 Ajustes → Llaves de acceso → «Añadir». Solo funcionan en la dirección de `CARRETE_PUBLIC_URL` (con
-HTTPS, o `localhost`): una llave creada en `http://127.0.0.1:8010` no vale en el Funnel. Créalas cuando
-esté activo. La contraseña y la 2FA siguen valiendo; quitar una llave pide volver a identificarse.
+HTTPS, o `localhost`): una llave creada en `http://127.0.0.1:8010` no vale en la dirección pública. Créalas
+entrando por ella. Si cambia la dirección, las llaves anteriores dejan de valer: hay que entrar con
+contraseña y volver a crearlas. La contraseña y la 2FA siguen valiendo; quitar una llave pide volver a identificarse.
 
 ## Exponer a internet
 
-Solo con la revisión ASVS sin hallazgos altos y con confirmación expresa:
+Solo con la revisión ASVS sin hallazgos altos y con confirmación expresa. Carrete sale por un túnel de
+Cloudflare: `cloudflared` corre en el equipo como servicio y abre la conexión hacia Cloudflare, así que no
+hay puertos abiertos en el router.
 
-```sh
-tailscale funnel --bg --https=10000 http://127.0.0.1:8010
-```
+1. En Cloudflare Zero Trust → Networks → Tunnels, añade al túnel un nombre público, por ejemplo
+   `carrete.tu-dominio.com`, con servicio `http://localhost:8010`.
+2. En `.env`: `CARRETE_PUBLIC_URL=https://carrete.tu-dominio.com` y `docker compose up -d`.
 
-y en `.env`: `CARRETE_PUBLIC_URL=https://javier-default-string.taila9c233.ts.net:10000`.
+`cloudflared` entra por `127.0.0.1:8010` y pasa la IP del visitante en `X-Forwarded-For`. Carrete solo
+cree esa cabecera si viene de `CARRETE_TRUSTED_PROXIES` (el propio equipo y las redes de Docker), así que
+la auditoría y el límite de intentos ven la IP real.
 
-Cortar el acceso desde internet (p. ej. ante un incidente): `tailscale funnel --https=10000 off`.
-
-Alternativa más segura: no activar Funnel y entrar solo por la red privada de Tailscale
-(`tailscale serve --bg --https=10000 http://127.0.0.1:8010`), instalando Tailscale en cada móvil.
+Cortar el acceso desde internet (p. ej. ante un incidente): quitar el nombre público del túnel en
+Cloudflare, o `docker compose stop app` si hace falta cortarlo ya. La app sigue entera y se puede volver a
+abrir sin perder nada.
 
 ## Rotar secretos
 

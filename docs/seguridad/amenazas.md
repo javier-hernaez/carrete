@@ -7,7 +7,7 @@ comprometido; el propio administrador cometiendo un error.
 **Fronteras de confianza**
 
 ```
-internet ──TLS──▶ tailscaled (Funnel) ──▶ 127.0.0.1:8010 ──▶ app ──▶ db
+internet ──TLS──▶ Cloudflare ──túnel──▶ cloudflared ──▶ 127.0.0.1:8010 ──▶ app ──▶ db
                                                           └──▶ cola ──▶ worker (sin red, ficheros no fiables)
                                                                           backup (sin red, ve las copias)
 ```

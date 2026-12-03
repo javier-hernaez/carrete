@@ -17,6 +17,14 @@ def test_healthz(client: TestClient) -> None:
     assert response.json()["status"] == "ok"
 
 
+def test_head_on_health_checks(client: TestClient) -> None:
+    """Los monitores de disponibilidad suelen preguntar con HEAD: antes caía en la web y daba 404."""
+    for path in ("/healthz", "/readyz"):
+        response = client.head(path)
+        assert response.status_code == 200, path
+        assert response.content == b""
+
+
 def test_readyz_ok(client: TestClient) -> None:
     response = client.get("/readyz")
     assert response.status_code == 200, response.text
@@ -27,6 +35,7 @@ def test_readyz_fails_without_database(settings: Settings) -> None:
     engine = create_engine("postgresql+psycopg://x:y@127.0.0.1:1/nada", connect_args={"connect_timeout": 1})
     with TestClient(create_app(settings, engine)) as client:
         response = client.get("/readyz")
+        assert client.head("/readyz").status_code == 503
     assert response.status_code == 503
     assert response.json()["checks"]["database"] == "fail"
     assert response.json()["checks"]["schema"] == "fail"

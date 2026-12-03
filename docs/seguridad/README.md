@@ -32,8 +32,8 @@ nivel 2 se hace **antes** de exponer la aplicación a internet.
 
 ## Riesgos ya identificados
 
-- **Nombre de equipo compartido** con Atalaya y `pajiapp` en Tailscale Funnel: las cookies no
-  se separan por puerto y `SameSite` no protege entre ellas. Mitigación obligatoria:
+- **Dominio compartido** con otras aplicaciones del mismo equipo (cada una en su subdominio): para el
+  navegador son el mismo «sitio», así que `SameSite` no protege entre ellas. Mitigación obligatoria:
   comprobación estricta de `Origin` con puerto, cabecera personalizada, cookie `__Host-carrete` con
   identificador opaco. Riesgo residual aceptado: un fallo en otra de esas aplicaciones podría afectar
   a la sesión de Carrete.

@@ -27,7 +27,7 @@ Breves a propósito: Carrete lo usan unas pocas personas y lo mantiene una.
 ## Vulnerabilidades
 - Dependabot propone actualizaciones cada semana; las de seguridad se aplican en cuanto pasan el CI.
 - Una vulnerabilidad crítica en una dependencia expuesta (libvips, ffmpeg, FastAPI) sin parche: valorar
-  cortar el Funnel (`tailscale funnel --https=10000 off`) hasta que lo haya.
+  quitar el nombre público del túnel de Cloudflare hasta que lo haya.
 
 ## Secretos
 - `POSTGRES_PASSWORD` y `CARRETE_SECRET_KEY` solo en `deploy/.env` (fuera de git) y en el gestor de
