@@ -3,7 +3,7 @@
 #
 #   ./build.sh                → pruebas + lint + APK firmado en build/carrete.apk
 #   ./build.sh test           → solo las pruebas unitarias
-#   CARRETE_PUBLIC_URL=https://…:10000 ./build.sh   → la app ya trae esa dirección
+#   CARRETE_PUBLIC_URL=https://carrete.tu-dominio.com ./build.sh   → la app ya trae esa dirección
 #
 # Volúmenes de Docker: carrete-android-sdk (SDK de Android) y carrete-gradle (Gradle y dependencias).
 # La firma (keystore.jks) se crea la primera vez: GUÁRDALA con tus copias. Sin ella no se puede

@@ -34,8 +34,8 @@ personales: no deben salir del mini PC.
 
 ## Consecuencias
 
-- Una llave creada en `http://127.0.0.1:8010` no vale en la dirección del Funnel (otro `rp_id`): hay que
-  crearlas ya desde la dirección pública.
+- Una llave creada en `http://127.0.0.1:8010` no vale en la dirección pública (otro `rp_id`): hay que
+  crearlas ya desde ella, y volver a crearlas si la dirección cambia.
 - Cambiar de proveedor de teselas con otro dominio para teselas o fuentes exige ampliar la CSP.
 - Índice parcial `ix_assets_visible_timeline`: la primera página de la línea temporal con 50 000
   elementos tarda ≈ 23 ms (`tests/perf`, con `CARRETE_PERF=1`).

@@ -6,7 +6,7 @@ los ADR de [`adr/`](adr/).
 ## Contenedores
 
 ```
- Internet ── Tailscale Funnel :10000 (tailscaled) ──────────▶ 127.0.0.1:8010
+ Internet ── Cloudflare ── túnel (cloudflared, en el equipo) ─▶ 127.0.0.1:8010
                                                                    │
   red «edge» (solo para publicar el puerto)                        │
   ┌────────────────────────────────────────────────────────────── app ─────┐

@@ -72,7 +72,7 @@ services:
     environment: *app-env
     volumes:
       - ${CARRETE_ROOT:?Define CARRETE_ROOT en .env}/datos:/data
-    # Solo en 127.0.0.1: desde fuera se entra únicamente por Tailscale Funnel.
+    # Solo en 127.0.0.1: desde fuera se entra únicamente por el túnel de Cloudflare.
     ports: ["127.0.0.1:${CARRETE_PORT:-8010}:8000"]
     networks: [internal, edge]
     <<: *hardening

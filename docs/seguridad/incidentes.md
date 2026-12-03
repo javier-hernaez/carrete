@@ -5,8 +5,9 @@ Señales: avisos de Administración (ráfagas de accesos fallidos, uso de códig
 integridad, copia atrasada), registros (`docker compose logs app worker`), una persona que avisa.
 
 ## 2. Contener (minutos)
-- **Sospecha de acceso indebido**: cortar internet con `tailscale funnel --https=10000 off`.
-  La aplicación sigue funcionando en la red privada de Tailscale.
+- **Sospecha de acceso indebido**: cortar internet quitando el nombre público del túnel en Cloudflare
+  (o `docker compose stop app` si no se puede esperar). Desde el propio equipo sigue en
+  `http://127.0.0.1:8010`.
 - **Cuenta comprometida**: Administración → Personas → «Cerrar sus sesiones» y «Restablecer contraseña
   y 2FA»; o desactivar la cuenta.
 - **Todas las sesiones**: rotar `CARRETE_SECRET_KEY` no basta (las sesiones no dependen de ella);
@@ -21,7 +22,7 @@ integridad, copia atrasada), registros (`docker compose logs app worker`), una p
 ## 4. Recuperar
 - Restaurar si hace falta (`deploy/scripts/restore.sh`).
 - Rotar secretos afectados (`docs/operacion.md`).
-- Volver a abrir el Funnel solo cuando la causa esté corregida y desplegada.
+- Volver a publicar el nombre en el túnel solo cuando la causa esté corregida y desplegada.
 
 ## 5. Aprender
 Anotar en `docs/seguridad/registro-incidentes.md`: fecha, qué pasó, cómo se detectó, qué se hizo y qué
