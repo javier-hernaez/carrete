@@ -83,6 +83,20 @@ export function mockApi(routes: Routes = {}) {
       // Por defecto, un espacio vacío.
       if (url.pathname.endsWith("/assets")) return Promise.resolve(json({ items: [], next_cursor: null }));
       if (url.pathname.endsWith("/timeline")) return Promise.resolve(json({ total: 0, months: [] }));
+      // Los días, por defecto, a partir de la lista simulada del mismo espacio.
+      if (url.pathname.endsWith("/days")) {
+        const list = table[`GET ${url.pathname.replace(/\/days$/, "/assets")}`];
+        const page = (typeof list === "function" ? (list as Handler)(init, url) : list) as
+          { items?: { taken_at: string }[] } | undefined;
+        const days: { day: string; count: number }[] = [];
+        for (const item of page?.items ?? []) {
+          const day = item.taken_at.slice(0, 10);
+          const last = days[days.length - 1];
+          if (last?.day === day) last.count++;
+          else days.push({ day, count: 1 });
+        }
+        return Promise.resolve(json({ total: page?.items?.length ?? 0, days }));
+      }
       if (url.pathname.endsWith("/assets/random")) return Promise.resolve(json(null));
       if (
         ["/members", "/albums", "/tags", "/suggestions", "/passkeys", "/map"].some((s) =>

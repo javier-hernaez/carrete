@@ -14,6 +14,8 @@ export type AdminNotice = S["NoticeOut"];
 export type Role = SpaceOut["role"];
 export type AssetItem = S["AssetOut"];
 export type AssetPage = S["AssetPage"];
+export type DayCount = S["DayCount"];
+export type Days = S["DaysOut"];
 export type AssetDetail = S["AssetDetail"];
 export type Timeline = S["TimelineOut"];
 export type Album = S["AlbumOut"];
@@ -207,6 +209,8 @@ export const api = {
     apiFetch<AssetPage>(`/api/v1/spaces/${space}/assets?${params.toString()}`),
   randomAsset: (space: string, params: URLSearchParams = new URLSearchParams()) =>
     apiFetch<AssetItem | null>(`/api/v1/spaces/${space}/assets/random?${params.toString()}`),
+  days: (space: string, params: URLSearchParams) =>
+    apiFetch<Days>(`/api/v1/spaces/${space}/days?${params.toString()}`),
   timeline: (space: string, params: URLSearchParams) =>
     apiFetch<Timeline>(`/api/v1/spaces/${space}/timeline?${params.toString()}`),
   asset: (id: string) => apiFetch<AssetDetail>(`/api/v1/assets/${id}`),

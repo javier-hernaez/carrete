@@ -168,11 +168,14 @@ def list_assets(
     limit: Annotated[int, Query(ge=1, le=1000)] = 300,
     order: Literal["desc", "asc", "album"] = "desc",
     start: date | None = None,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
 ) -> AssetPage:
     spaces.access(db, current.user, space_id)
     if start is not None and cursor is None:
         cursor = service.cursor_for_date(db, space_id, filters, start)
-    items, next_cursor = service.list_assets(db, space_id, filters, cursor=cursor, limit=limit, order=order)
+    items, next_cursor = service.list_assets(
+        db, space_id, filters, cursor=cursor, limit=limit, order=order, offset=offset
+    )
     from app.services.tags import tag_ids_by_asset
 
     tags = tag_ids_by_asset(db, (a.id for a in items))
@@ -207,6 +210,24 @@ def timeline(space_id: uuid.UUID, current: FullAuth, db: DB, filters: FiltersDep
     spaces.access(db, current.user, space_id)
     months = [MonthCount(year=y, month=m, count=c) for y, m, c in service.month_counts(db, space_id, filters)]
     return TimelineOut(total=sum(m.count for m in months), months=months)
+
+
+class DayCount(BaseModel):
+    day: date
+    count: int
+
+
+class DaysOut(BaseModel):
+    total: int
+    days: list[DayCount]
+
+
+@router.get("/spaces/{space_id}/days", response_model=DaysOut)
+def days(space_id: uuid.UUID, current: FullAuth, db: DB, filters: FiltersDep) -> DaysOut:
+    """Cuántos elementos hay cada día, con los mismos filtros que la lista."""
+    spaces.access(db, current.user, space_id)
+    rows = [DayCount(day=d, count=c) for d, c in service.day_counts(db, space_id, filters)]
+    return DaysOut(total=sum(r.count for r in rows), days=rows)
 
 
 class ContributorOut(BaseModel):

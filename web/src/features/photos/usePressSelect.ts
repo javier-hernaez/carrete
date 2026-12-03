@@ -45,6 +45,7 @@ export function usePressSelect(ref: RefObject<HTMLElement | null>, options: Opti
       const next = new Set(active.base);
       const [from, until] = active.anchor < to ? [active.anchor, to] : [to, active.anchor];
       for (const id of ids.slice(from, until + 1)) {
+        if (!id) continue; // hueco aún sin cargar
         if (active.add) next.add(id);
         else next.delete(id);
       }

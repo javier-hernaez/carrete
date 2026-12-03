@@ -998,6 +998,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/spaces/{space_id}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Days
+         * @description Cuántos elementos hay cada día, con los mismos filtros que la lista.
+         */
+        get: operations["days_api_v1_spaces__space_id__days_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spaces/{space_id}/duplicates": {
         parameters: {
             query?: never;
@@ -1850,6 +1870,23 @@ export interface components {
             pending_review: number;
             /** Trash */
             trash: number;
+        };
+        /** DayCount */
+        DayCount: {
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** DaysOut */
+        DaysOut: {
+            /** Days */
+            days: components["schemas"]["DayCount"][];
+            /** Total */
+            total: number;
         };
         /** DeviceLoginIn */
         DeviceLoginIn: {
@@ -4311,6 +4348,7 @@ export interface operations {
                 limit?: number;
                 order?: "desc" | "asc" | "album";
                 start?: string | null;
+                offset?: number;
                 review?: ("pending" | "kept" | "discarded")[] | null;
                 favorite?: boolean | null;
                 kind?: ("photo" | "video") | null;
@@ -4498,6 +4536,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CountersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    days_api_v1_spaces__space_id__days_get: {
+        parameters: {
+            query?: {
+                review?: ("pending" | "kept" | "discarded")[] | null;
+                favorite?: boolean | null;
+                kind?: ("photo" | "video") | null;
+                source?: ("camera" | "whatsapp" | "screenshot" | "other") | null;
+                uploaded_by?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                album_id?: string | null;
+                no_album?: boolean;
+                tag_id?: string[] | null;
+                no_tag?: boolean;
+                doubtful?: boolean | null;
+                trashed?: boolean;
+                q?: string | null;
+                south?: number | null;
+                west?: number | null;
+                north?: number | null;
+                east?: number | null;
+                located?: boolean | null;
+            };
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaysOut"];
                 };
             };
             /** @description Validation Error */
