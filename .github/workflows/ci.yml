@@ -201,7 +201,17 @@ jobs:
       - name: Prueba de extremo a extremo (Playwright + axe) contra la imagen candidata
         run: |
           (cd web && npm ci --no-audit --no-fund)
-          CARRETE_IMAGE=carrete:candidata deploy/scripts/e2e.sh
+          CARRETE_IMAGE=carrete:candidata deploy/scripts/e2e.sh --trace retain-on-failure
+
+      # Si el e2e falla, su captura y su traza quedan una semana para verlas con «npx playwright show-trace».
+      - name: Resultados del e2e
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-resultados
+          path: web/test-results
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Iniciar sesión en GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
