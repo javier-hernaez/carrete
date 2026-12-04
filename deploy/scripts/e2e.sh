@@ -34,7 +34,7 @@ compose up -d --no-build --pull never
 for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:8011/readyz >/dev/null 2>&1 && break; sleep 2; done
 docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
   -e E2E_BASE_URL=http://127.0.0.1:8011 -e E2E_SETUP_TOKEN="$TOKEN" \
-  -v "$PWD/../web:/web" -w /web mcr.microsoft.com/playwright:v1.49.0-noble npx playwright test "$@"
+  -v "$PWD/../web:/web" -w /web mcr.microsoft.com/playwright:v1.65.1-noble npx playwright test "$@"
 
 # Copias: volcado, espejo de originales y manifiestos de lo que ha subido la prueba; luego, integridad.
 compose exec -T backup carrete backup
