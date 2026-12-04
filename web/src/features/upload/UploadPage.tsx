@@ -137,7 +137,7 @@ export function UploadPage() {
           type="file"
           hidden
           aria-label="Elegir una carpeta"
-          {...({ webkitdirectory: "" } as Record<string, string>)}
+          {...{ webkitdirectory: "" }}
           onChange={(e) => {
             add(filesFromInput(e.target.files));
             e.target.value = "";

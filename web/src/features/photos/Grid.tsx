@@ -1,5 +1,5 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { AssetItem, DayCount } from "../../api/client";
 import { dayKey, formatDay } from "./format";
@@ -41,7 +41,7 @@ interface GridProps {
   showChecks?: boolean;
   /** Barra lateral para arrastrar y llegar en un momento a cualquier fecha. */
   scrubber?: boolean;
-  controllerRef?: MutableRefObject<GridController | null>;
+  controllerRef?: RefObject<GridController | null>;
 }
 
 const HEADER = 48;
