@@ -183,10 +183,11 @@ test("de la instalación a ordenar las fotos", async ({ page }) => {
     .getByRole("button", { name: /^Foto del/ })
     .first()
     .click();
+  // Como arriba: las teclas, solo con el visor ya montado (si no, la «i» se pierde).
+  const visor = page.getByRole("dialog", { name: "Visor de fotos" });
+  await expect(visor.getByText("1 de 2")).toBeVisible();
   await page.keyboard.press("i");
-  await expect(
-    page.getByRole("dialog", { name: "Visor de fotos" }).getByText(/Sevilla.*España/),
-  ).toBeVisible();
+  await expect(visor.getByText(/Sevilla.*España/)).toBeVisible();
   await page.goBack();
 
   // Un recuerdo al azar encima de la línea temporal; las fichas de etiquetas filtran
