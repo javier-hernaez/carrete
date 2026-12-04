@@ -13,7 +13,7 @@ intactos, con copia de seguridad, papelera y verificación de integridad.
 
 Funciona: acceso con 2FA, llaves de acceso y espacios;
 subida reanudable con procesado de fotos y vídeos; copias, integridad y restauración; revisar, álbumes y
-repetidas; exportar, importar y biblioteca en disco; app Android; mapa y lugares. Abierto a internet con Tailscale Funnel en el puerto 10000.
+repetidas; exportar, importar y biblioteca en disco; app Android; mapa y lugares. Abierto a internet con un túnel de Cloudflare.
 
 ## Puesta en marcha en 5 minutos
 

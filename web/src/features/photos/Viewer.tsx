@@ -6,7 +6,8 @@ import { formatBytes, formatDateTime, placeLabel, SOURCE_LABEL } from "./format"
 import styles from "./viewer.module.css";
 
 interface ViewerProps {
-  items: AssetItem[];
+  /** Puede tener huecos aún sin cargar (la línea temporal entera): ahí no se avanza. */
+  items: ReadonlyArray<AssetItem | undefined>;
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;

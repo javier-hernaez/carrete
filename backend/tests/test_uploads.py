@@ -379,6 +379,21 @@ def test_timeline_order_cursor_and_months(owner: Person, worker: Worker, tmp_pat
         (2022, 3, 2),
         (2021, 6, 1),
     ]
+    days = owner.get(f"/api/v1/spaces/{space}/days").json()
+    assert days["total"] == 5
+    assert [(d["day"], d["count"]) for d in days["days"]] == [
+        ("2023-12-31", 2),
+        ("2022-03-20", 1),
+        ("2022-03-05", 1),
+        ("2021-06-01", 1),
+    ]
+    in_2022 = owner.get(f"/api/v1/spaces/{space}/days", params={"date_from": "2022-01-01"}).json()
+    assert in_2022["total"] == 4
+    skipped = owner.get(f"/api/v1/spaces/{space}/assets", params={"offset": 3, "limit": 10}).json()
+    assert [a["id"] for a in skipped["items"]] == [ids[1], ids[0]]
+    assert skipped["next_cursor"] is None
+    middle = owner.get(f"/api/v1/spaces/{space}/assets", params={"offset": 1, "limit": 2}).json()
+    assert [a["id"] for a in middle["items"]] == [ids[3], ids[2]] and middle["next_cursor"]
     jump = owner.get(f"/api/v1/spaces/{space}/assets", params={"start": "2022-03-31", "limit": 1}).json()
     assert jump["items"][0]["id"] == ids[2]
     ranged = owner.get(
@@ -388,6 +403,7 @@ def test_timeline_order_cursor_and_months(owner: Person, worker: Worker, tmp_pat
     asc = owner.get(f"/api/v1/spaces/{space}/assets", params={"order": "asc", "limit": 1}).json()
     assert asc["items"][0]["id"] == ids[0]
     assert owner.get(f"/api/v1/spaces/{space}/assets", params={"cursor": "basura"}).status_code == 422
+    assert owner.get(f"/api/v1/spaces/{space}/assets", params={"offset": -1}).status_code == 422
 
 
 def test_expired_uploads_are_purged(

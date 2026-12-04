@@ -20,7 +20,7 @@ son de prioridad media o baja y están anotados abajo.
 | V6 Criptografía | AES-256-GCM, HKDF por propósito, CSPRNG | ✅ | `security/crypto.py` |
 | V7 Errores y registros | Sin datos sensibles en registros; auditoría de solo inserción; errores sin detalles internos | ✅ | `observability.py`, `test_audit_log_is_append_only`, `test_unhandled_errors_do_not_leak` |
 | V8 Protección de datos | `Cache-Control: private`/`no-store`; sin terceros; borrado de cuenta; exportación completa | ✅ | `api/assets.py`, `api/admin.py` |
-| V9 Comunicaciones | TLS en el mini PC (Funnel), HSTS | ⚠️ | Pendiente de comprobar al activar Funnel (ver abajo) |
+| V9 Comunicaciones | TLS hasta Cloudflare y túnel cifrado hasta el equipo, HSTS; IP real del visitante en la auditoría | ✅ | `activos.md`; registro de auditoría desde el 2026-11-21 |
 | V10 Código malicioso | Dependencias fijadas con hash, análisis en CI | ✅ | `requirements*.txt`, CI |
 | V11 Lógica de negocio | Límites de tamaño y espacio; acciones con deshacer; confirmación proporcional | ✅ | `services/batch.py`, `services/trash.py` |
 | V12 Ficheros | Tipo por contenido, sin SVG/HTML, adjunto para originales, ZIP sin rutas y con límites | ✅ | `media/sniff.py`, `services/imports.py`, `test_import_zip_takeout_and_attacks` |
@@ -29,11 +29,6 @@ son de prioridad media o baja y están anotados abajo.
 
 ## Pendientes (ninguno alto)
 
-1. **V9 / IP real tras Funnel** (medio). Funnel activo desde el 2026-11-14: una prueba desde el propio
-   equipo registra su IP de Tailscale (no la de Docker ni 127.0.0.1), así que `X-Forwarded-For` se
-   respeta. Falta comprobarlo desde fuera: un acceso fallido desde datos móviles debe registrar la IP
-   del visitante (Administración → Registro de auditoría), no la del propio equipo. Si fuera la del
-   equipo, el límite por IP actuaría como límite global (el límite por cuenta sigue protegiendo).
-2. **CI nunca ejecutado en GitHub** (medio). Las mismas comprobaciones pasan en local
-   (`make check`, `deploy/scripts/e2e.sh`); gitleaks, Semgrep y Trivy se ejecutarán en el primer push.
-3. **Cifrado en reposo** (bajo): riesgo R12 aceptado; LUKS opcional.
+1. **Cifrado en reposo** (bajo): riesgo R12 aceptado; LUKS opcional.
+2. **Cloudflare ve el tráfico en claro** (bajo): el TLS termina en su red. Aceptado a cambio de no
+   abrir puertos; la alternativa es una red privada (VPN) para quien entre desde fuera.

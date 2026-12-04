@@ -53,6 +53,7 @@ def test_outsider_sees_nothing_of_a_foreign_space(  # type: ignore[no-untyped-de
         ("patch", f"/api/v1/assets/{foto}", {"description": "mía"}),
         ("get", f"{s}/assets", None),
         ("get", f"{s}/timeline", None),
+        ("get", f"{s}/days", None),
         ("get", f"{s}/assets/random", None),
         ("get", f"{s}/counters", None),
         ("get", f"{s}/trash", None),

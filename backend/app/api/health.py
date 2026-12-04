@@ -12,7 +12,7 @@ import os
 from typing import Literal
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import Engine, text
 
@@ -57,6 +57,18 @@ def readyz(request: Request) -> JSONResponse:
     ok = all(state == "ok" for state in checks.values())
     body = Readiness(status="ok" if ok else "fail", version=__version__, checks=checks)
     return JSONResponse(body.model_dump(), status_code=200 if ok else 503)
+
+
+# Los monitores de disponibilidad suelen preguntar con HEAD. Mismo código que GET, sin cuerpo, y fuera
+# de la especificación OpenAPI para no ensuciar el cliente generado.
+@router.head("/healthz", include_in_schema=False)
+def healthz_head() -> Response:
+    return Response(status_code=200, media_type="application/json")
+
+
+@router.head("/readyz", include_in_schema=False)
+def readyz_head(request: Request) -> Response:
+    return Response(status_code=readyz(request).status_code, media_type="application/json")
 
 
 def _check_database(engine: Engine) -> CheckState:

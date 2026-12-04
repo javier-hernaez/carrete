@@ -183,10 +183,11 @@ test("de la instalación a ordenar las fotos", async ({ page }) => {
     .getByRole("button", { name: /^Foto del/ })
     .first()
     .click();
+  // Como arriba: las teclas, solo con el visor ya montado (si no, la «i» se pierde).
+  const visor = page.getByRole("dialog", { name: "Visor de fotos" });
+  await expect(visor.getByText("1 de 2")).toBeVisible();
   await page.keyboard.press("i");
-  await expect(
-    page.getByRole("dialog", { name: "Visor de fotos" }).getByText(/Sevilla.*España/),
-  ).toBeVisible();
+  await expect(visor.getByText(/Sevilla.*España/)).toBeVisible();
   await page.goBack();
 
   // Un recuerdo al azar encima de la línea temporal; las fichas de etiquetas filtran
@@ -198,7 +199,17 @@ test("de la instalación a ordenar las fotos", async ({ page }) => {
   await tagChips.getByRole("button", { name: "Todas" }).click();
   await expect(page.getByText("2 elementos")).toBeVisible();
 
-  // Etiquetar la selección y crear un álbum con ella
+  // Filtros rápidos, siempre a la vista: lo que no está en ningún álbum y lo subido por quien mira
+  const quick = page.getByRole("group", { name: "Filtros rápidos" });
+  await quick.getByRole("button", { name: "Subidas por mí" }).click();
+  await expect(page.getByText("2 elementos")).toBeVisible();
+  await quick.getByRole("button", { name: "Sin álbum" }).click();
+  await expect(page.getByText("2 elementos")).toBeVisible();
+  await quick.getByRole("button", { name: "Sin álbum" }).click();
+  await quick.getByRole("button", { name: "Subidas por mí" }).click();
+
+  // Etiquetar la selección y crear un álbum con ella (antes, fuera el aviso, que tapa la primera casilla)
+  await page.getByRole("button", { name: "Cerrar aviso" }).click();
   await boxes.nth(0).click({ force: true });
   await boxes.nth(1).click({ force: true });
   await expect(page.getByText("2 seleccionadas")).toBeVisible();

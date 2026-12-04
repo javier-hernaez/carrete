@@ -11,7 +11,7 @@ contratado, proveedores con contrato ni instalaciones propias más allá de un e
 | A.5.10 Uso aceptable | Sí | Uso doméstico, solo personas invitadas | `politicas.md` |
 | A.5.12 Clasificación | Sí | Todo el contenido es privado del espacio | `politicas.md` |
 | A.5.15–5.18 Control de acceso e identidades | Sí | Invitación, roles por espacio, 2FA, revocación | `backend/app/services/{auth,spaces}.py` |
-| A.5.23 Servicios en la nube | Sí | Tailscale (túnel; no descifra) y GitHub (código e imagen; sin datos) | `activos.md` |
+| A.5.23 Servicios en la nube | Sí | Cloudflare (túnel; descifra el tráfico al pasar, no lo guarda) y GitHub (código e imagen; sin datos) | `activos.md` |
 | A.5.24–5.28 Incidentes | Sí | Procedimiento | `incidentes.md` |
 | A.5.29–5.30 Continuidad | Sí | Copias, restauración probada, RPO 1 h / RTO 2 h | `docs/operacion.md`; `test_restore_from_scratch` |
 | A.5.33 Protección de registros | Sí | Auditoría de solo inserción, retención 2 años | migración `0001` |

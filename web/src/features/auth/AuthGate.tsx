@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type SubmitEvent, type ReactNode } from "react";
 
 import { api, ApiError } from "../../api/client";
 import { errorMessage, hasCode } from "../../app/errors";
@@ -102,7 +102,7 @@ function ReauthDialog({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     try {

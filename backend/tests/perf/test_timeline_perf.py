@@ -79,6 +79,10 @@ def test_timeline_with_50000(owner: Person, engine: Engine) -> None:
         lambda: client.get(f"/api/v1/spaces/{space}/assets", params={"limit": 300, "cursor": cursor})
     )
     months = _timed(lambda: client.get(f"/api/v1/spaces/{space}/timeline"))
+    days = _timed(lambda: client.get(f"/api/v1/spaces/{space}/days"))
+    far = _timed(
+        lambda: client.get(f"/api/v1/spaces/{space}/assets", params={"limit": 240, "offset": 37_000})
+    )
     jump = _timed(
         lambda: client.get(f"/api/v1/spaces/{space}/assets", params={"limit": 300, "start": "2016-06-30"})
     )
@@ -105,6 +109,8 @@ def test_timeline_with_50000(owner: Person, engine: Engine) -> None:
         "primera página (300)": first,
         "página 41 con cursor": deep,
         "resumen por meses": months,
+        "resumen por días": days,
+        "página 240 en la 37 000": far,
         "saltar a una fecha": jump,
         "bandeja de Revisar (500)": pending,
         "contadores": counters,
@@ -114,4 +120,4 @@ def test_timeline_with_50000(owner: Person, engine: Engine) -> None:
         print(f"  {name:28s} {value:7.1f}")
     print(plan)
     # Objetivo: primer contenido en < 1,5 s en el navegador. En el servidor, con margen:
-    assert first < 300 and deep < 300 and jump < 400 and months < 600
+    assert first < 300 and deep < 300 and jump < 400 and months < 600 and days < 600 and far < 400
