@@ -5,7 +5,7 @@
 # pedida: por eso la etapa «dev» va antes que la web).
 
 # --- 1) Base de Python con las herramientas del sistema ----------------------------------------------
-FROM python:3.13-slim AS base
+FROM python:3.15-slim AS base
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -38,7 +38,7 @@ USER 65534:65534
 CMD ["python", "-m", "pytest"]
 
 # --- 4) Web: compila la interfaz (React + Vite) a ficheros estáticos ---------------------------------
-FROM node:22-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 # Reintentos generosos: la red del mini PC a veces corta descargas largas.
 ENV npm_config_fetch_retries=6 npm_config_fetch_retry_mintimeout=20000 npm_config_fetch_retry_maxtimeout=120000

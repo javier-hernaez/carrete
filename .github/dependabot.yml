@@ -30,6 +30,10 @@ updates:
     schedule: { interval: weekly, day: monday }
     target-branch: develop
     cooldown: { default-days: 7 }
+    ignore:
+      # Node solo en versiones LTS (las pares): las impares dejan de recibir parches a los seis meses.
+      - dependency-name: node
+        versions: [">= 25, < 26", ">= 27, < 28", ">= 29, < 30"]
 
   - package-ecosystem: github-actions
     directory: /

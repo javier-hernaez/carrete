@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
 import { Button } from "../../design-system/components/Button";
@@ -22,7 +22,7 @@ export function EnrollTotp({ onDone }: { onDone: () => void }) {
 
   if (enable.data) return <RecoveryCodes codes={enable.data.recovery_codes} onDone={onDone} />;
 
-  const submit = (e: FormEvent) => {
+  const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     enable.mutate(code);
   };
