@@ -12,9 +12,11 @@ Al montar la base del proyecto aparecieron incompatibilidades de versiones entre
 
 - Backend: Python 3.13, FastAPI, Pydantic v2, SQLAlchemy 2 (síncrono), Alembic, PostgreSQL 17.
 - Web: React 18 + TypeScript + Vite, TanStack Query, React Router 7.
-- **TypeScript 5.9 y ESLint 9**, no las últimas versiones mayores (TypeScript 6 y ESLint 10): ni
-  `openapi-typescript` ni `eslint-plugin-jsx-a11y` las admiten todavía. Dependabot propondrá el salto
-  cuando sea posible.
+- **TypeScript 5.9**, no la última versión mayor: `openapi-typescript` y `typescript-eslint` no la
+  admiten todavía. Dependabot propondrá el salto cuando sea posible.
+- **ESLint 10** (desde diciembre de 2026). `eslint-plugin-jsx-a11y` todavía declara compatibilidad solo
+  hasta ESLint 9, pero sus reglas funcionan igual con la 10; `overrides` en `web/package.json` le deja
+  usarla. Quitarlo cuando el plugin la declare.
 - Todas las dependencias con versión exacta: Python con *hash* (`requirements*.txt` generados con
   `uv pip compile --generate-hashes`) y la web con `package-lock.json`.
 - Estructura: `backend/`, `web/`, `android/`, `deploy/`, `docs/`. El `Dockerfile` y
