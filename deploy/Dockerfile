@@ -13,7 +13,11 @@ ENV PYTHONUNBUFFERED=1 \
     PATH=/opt/venv/bin:$PATH
 # postgresql-client: volcado de la base de datos antes de cada migración.
 # libvips + libheif: imágenes (también HEIC y AVIF); ffmpeg: vídeo; exiftool: metadatos.
-RUN apt-get update \
+# FECHA_PAQUETES cambia cada día en el CI: así la caché no reutiliza un «apt-get upgrade» antiguo y
+# los parches de seguridad de Debian (p. ej. ffmpeg) entran en la siguiente construcción.
+ARG FECHA_PAQUETES=
+RUN echo "Paquetes del sistema al ${FECHA_PAQUETES:-día de la construcción}" \
+ && apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends postgresql-client-17 \
       libvips42t64 libheif1 libheif-plugin-libde265 libheif-plugin-dav1d libheif-plugin-aomdec \
