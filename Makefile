@@ -60,7 +60,8 @@ check: backend-lint backend-test web-lint web-test ## Todo lo que comprueba el C
 
 image: ## Construye la imagen de producción
 	docker build -f deploy/Dockerfile --target runtime -t ghcr.io/javier-hernaez/carrete:latest \
-		--build-arg CARRETE_VERSION=$$(git rev-parse --short HEAD 2>/dev/null || echo dev) .
+		--build-arg CARRETE_VERSION=$$(git rev-parse --short HEAD 2>/dev/null || echo dev) \
+		--build-arg FECHA_PAQUETES=$$(date -u +%F) .
 
 up: ## Arranca Carrete (deploy/docker-compose.yml)
 	cd deploy && docker compose up -d
