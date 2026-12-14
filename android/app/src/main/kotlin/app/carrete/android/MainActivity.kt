@@ -5,9 +5,14 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
@@ -17,6 +22,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -30,12 +39,17 @@ import kotlinx.coroutines.withContext
 /**
  * Interfaz principal: la misma web de Carrete en una WebView, más lo que la web no hace
  * bien: selector de fotos del sistema con subida fiable en segundo plano, descargas a
- * Pictures/Carrete y el botón «atrás» del sistema.
+ * Pictures/Carrete y el botón «atrás» del sistema. Si se activa el bloqueo, pide la huella o el PIN
+ * del móvil al abrirla y al volver tras más de un minuto fuera.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var settings: AppSettings
     private lateinit var web: WebView
     private var pickSpace: String? = null
+    private val appLock = AppLock(this)
+    private lateinit var lockScreen: View
+    private var locked = false
+    private var leftAt: Long? = null
 
     // Tope del selector según el móvil: pedir más de lo que admite cierra la app (PickLimit).
     private val picker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PickLimit.forThisDevice())) { uris ->
@@ -91,7 +105,14 @@ class MainActivity : ComponentActivity() {
             return
         }
         web = WebView(this)
-        setContentView(web)
+        lockScreen = buildLockScreen()
+        setContentView(FrameLayout(this).apply {
+            addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(lockScreen, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        })
+        hideFromRecents()
+        lockScreen.visibility = View.GONE
+        if (settings.appLock) lock()
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -135,12 +156,72 @@ class MainActivity : ComponentActivity() {
         web.setDownloadListener { url, _, disposition, mime, _ -> download(server, url, disposition, mime) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
+                if (!locked && web.canGoBack()) web.goBack() else finish()
             }
         })
         signIn(server, token)
         checkForUpdate(server, token)
         UploadWorker.enqueue(this) // por si quedó algo pendiente
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val since = leftAt ?: return // primera vez: onCreate ya ha decidido
+        leftAt = null
+        if (!locked && AppLock.shouldLockOnReturn(settings.appLock, since, SystemClock.elapsedRealtime())) lock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Tapa la web y pide la huella o el PIN. Si el móvil ya no tiene bloqueo, se quita el de la app. */
+    private fun lock() {
+        if (!appLock.available()) {
+            settings.appLock = false
+            hideFromRecents()
+            Toast.makeText(this, R.string.lock_removed, Toast.LENGTH_LONG).show()
+            return
+        }
+        locked = true
+        lockScreen.visibility = View.VISIBLE
+        web.visibility = View.INVISIBLE
+        lockScreen.post { unlock() } // con la ventana ya puesta, o el diálogo del sistema no sale
+    }
+
+    private fun unlock() {
+        appLock.authenticate { ok ->
+            if (ok) {
+                locked = false
+                web.visibility = View.VISIBLE
+                lockScreen.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun buildLockScreen(): View {
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(pad, pad, pad, pad)
+            setBackgroundResource(R.color.background)
+            isClickable = true // que los toques no lleguen a la web de debajo
+            addView(TextView(context).apply { setText(R.string.lock_title); textSize = 22f; gravity = Gravity.CENTER })
+            addView(TextView(context).apply { setText(R.string.lock_text); gravity = Gravity.CENTER; setPadding(0, pad / 2, 0, pad) })
+            addView(Button(context).apply { setText(R.string.lock_unlock); setOnClickListener { unlock() } })
+        }
+    }
+
+    /** Con el bloqueo puesto, la vista de apps recientes no enseña una captura de las fotos. */
+    private fun hideFromRecents() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!settings.appLock)
+    }
+
+    /** Avisa a la web (Ajustes) de cómo ha quedado el bloqueo tras pedir cambiarlo. */
+    private fun notifyLock() {
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('carrete-lock',{detail:${settings.appLock}}))", null)
     }
 
     /** La WebView obtiene su sesión canjeando un código de un solo uso; la contraseña no se guarda. */
@@ -208,5 +289,32 @@ class MainActivity : ComponentActivity() {
         /** Cuántas fotos admite el selector de una vez, para avisarlo en la web. */
         @JavascriptInterface
         fun pickLimit(): Int = PickLimit.forThisDevice()
+
+        /** El móvil tiene bloqueo de pantalla, que es con lo que se desbloquea la app. */
+        @JavascriptInterface
+        fun lockAvailable(): Boolean = AppLock.available(this@MainActivity)
+
+        @JavascriptInterface
+        fun lockEnabled(): Boolean = settings.appLock
+
+        /** Activarlo pide antes la huella o el PIN, para no dejar a nadie fuera de su propia app. */
+        @JavascriptInterface
+        fun setLock(on: Boolean) {
+            runOnUiThread {
+                val current = web.url ?: return@runOnUiThread
+                if (!ServerUrl.sameOrigin(server, current)) return@runOnUiThread
+                if (!on) {
+                    settings.appLock = false
+                    hideFromRecents()
+                    notifyLock()
+                    return@runOnUiThread
+                }
+                appLock.authenticate { ok ->
+                    if (ok) settings.appLock = true
+                    hideFromRecents()
+                    notifyLock()
+                }
+            }
+        }
     }
 }
