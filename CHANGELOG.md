@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — Bloqueo de la app Android
+
+- App Android: bloqueo opcional con la huella o el PIN del móvil, en Ajustes → «Bloqueo de la app»
+  (solo aparece dentro de la app). Lo pide al abrirla y al volver tras más de un minuto fuera; mientras
+  está bloqueada no se ven las fotos (desde Android 13, tampoco en la vista de apps recientes) y las
+  subidas siguen en segundo plano. Si el móvil se queda sin bloqueo de pantalla, el de la app se quita
+  solo.
+
 ### Añadido — Línea temporal entera y filtros rápidos
 
 - En Fotos, fichas «Sin álbum» y «Subidas por mí» siempre a la vista, combinables con el resto de

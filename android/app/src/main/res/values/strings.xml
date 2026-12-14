@@ -38,4 +38,9 @@
     <string name="upload_summary" tools:ignore="PluralsCandidate">%1$d subidas, %2$d ya estaban, %3$d errores</string>
     <string name="downloading">Descargando %s en Imágenes/Carrete</string>
     <string name="update_available">Hay una versión nueva de la app: descárgala en Ajustes → App para el móvil.</string>
+    <string name="lock_title">Carrete está bloqueado</string>
+    <string name="lock_text">Desbloquéalo con tu huella o con el PIN del móvil.</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="lock_prompt_title">Desbloquear Carrete</string>
+    <string name="lock_removed">El móvil ya no tiene bloqueo de pantalla, así que Carrete deja de pedir la huella o el PIN.</string>
 </resources>

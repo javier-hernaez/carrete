@@ -7,6 +7,11 @@ interface CarreteAndroid {
   pickLimit?: () => number;
   /** Carpeta entera con el selector de Android, sin límite y sin copiar (versiones nuevas). */
   pickFolder?: (spaceId: string) => void;
+  /** Bloqueo con la huella o el PIN del móvil (versiones nuevas). El resultado de `setLock` llega
+   * después, con el evento `carrete-lock`: activarlo pide antes la huella y se puede cancelar. */
+  lockAvailable?: () => boolean;
+  lockEnabled?: () => boolean;
+  setLock?: (on: boolean) => void;
 }
 
 export function androidBridge(): CarreteAndroid | undefined {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
 import { errorMessage } from "../../app/errors";
@@ -10,6 +10,7 @@ import { Alert, Card, PageTitle } from "../../design-system/components/Card";
 import { SelectField, TextField } from "../../design-system/components/Field";
 import { RecoveryCodes } from "../auth/RecoveryCodes";
 import { PasskeysCard } from "../passkeys/PasskeysCard";
+import { androidBridge } from "../upload/android";
 import styles from "../page.module.css";
 
 export function SettingsPage() {
@@ -21,6 +22,7 @@ export function SettingsPage() {
       <TwoFactorCard />
       <PasskeysCard />
       <AndroidCard />
+      <AppLockCard />
       <SessionsCard />
       <LogoutCard />
     </div>
@@ -250,6 +252,47 @@ function AndroidCard() {
         width={200}
         height={200}
       />
+    </Card>
+  );
+}
+
+/** Solo dentro de la app Android: pedir la huella o el PIN del móvil para entrar. */
+function AppLockCard() {
+  const bridge = androidBridge();
+  const [enabled, setEnabled] = useState(() => bridge?.lockEnabled?.() ?? false);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      setEnabled((e as CustomEvent<boolean>).detail);
+      setWaiting(false);
+    };
+    window.addEventListener("carrete-lock", onChange);
+    return () => window.removeEventListener("carrete-lock", onChange);
+  }, []);
+  // Los métodos del puente se llaman siempre sobre él: sueltos, la WebView los rechaza.
+  if (!bridge?.setLock) return null;
+  return (
+    <Card title="Bloqueo de la app">
+      <p className={styles.muted}>
+        Pide la huella o el PIN del móvil al abrir Carrete y al volver a la app tras más de un minuto fuera.
+        Las subidas siguen en segundo plano aunque esté bloqueada.
+      </p>
+      {bridge.lockAvailable?.() ? (
+        <label className={styles.row}>
+          <input
+            type="checkbox"
+            checked={enabled}
+            disabled={waiting}
+            onChange={(e) => {
+              setWaiting(true);
+              bridge.setLock?.(e.target.checked);
+            }}
+          />
+          Bloquear con huella o PIN
+        </label>
+      ) : (
+        <p>Para usarlo, pon antes un bloqueo de pantalla (PIN, patrón o contraseña) en el móvil.</p>
+      )}
     </Card>
   );
 }
