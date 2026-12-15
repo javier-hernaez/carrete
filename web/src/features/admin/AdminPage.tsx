@@ -213,6 +213,9 @@ function age(iso: string | null | undefined): string {
   return hours < 48 ? `hace ${hours} h` : `hace ${Math.round(hours / 24)} días`;
 }
 
+/** Sin latido en 5 minutos (late cada uno), el worker está parado o colgado. */
+const WORKER_SILENT_MS = 5 * 60_000;
+
 function StatusCard() {
   const status = useQuery({
     queryKey: ["admin", "status"],
@@ -228,8 +231,18 @@ function StatusCard() {
     );
   const used = s.disk.total ? s.disk.used / s.disk.total : 0;
   const db = s.backup.database;
+  // Respecto a cuándo llegó el estado (se pide cada minuto), no a «ahora»: así el render es puro.
+  const workerSilent = s.worker
+    ? status.dataUpdatedAt - new Date(s.worker.seen_at).getTime() > WORKER_SILENT_MS
+    : false;
   return (
     <Card title="Estado">
+      {workerSilent && (
+        <Alert tone="danger">
+          El proceso de tareas no da señales desde {age(s.worker?.seen_at)}: no se procesan fotos nuevas,
+          copias ni exportaciones. Revisa «docker compose logs worker».
+        </Alert>
+      )}
       {s.backup.agent.same_disk !== false && (
         <Alert tone="warning">
           Las copias están en el mismo disco que las fotos: protegen de errores y borrados, no de la rotura
@@ -280,6 +293,11 @@ function StatusCard() {
         {Object.entries(s.queue)
           .map(([k, v]) => `${k} ${v}`)
           .join(" · ") || "vacía"}
+        <br />
+        <strong>Proceso de tareas:</strong>{" "}
+        {s.worker
+          ? `${workerSilent ? "SIN SEÑALES" : "en marcha"}, último latido ${age(s.worker.seen_at)}`
+          : "aún sin latido"}
         <br />
         <strong>Biblioteca en disco:</strong>{" "}
         {s.library.built_at

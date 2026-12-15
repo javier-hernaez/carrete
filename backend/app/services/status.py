@@ -46,6 +46,14 @@ def _dir_size(path: Path) -> int:
     return total
 
 
+def worker_state(db: Session) -> dict[str, Any] | None:
+    """Último latido del worker en la base de datos (cada minuto mientras está vivo)."""
+    state = db.get(AppState, "worker")
+    if state is None:
+        return None
+    return {"seen_at": state.updated_at, "version": state.value.get("version")}
+
+
 def storage_report(db: Session, storage: Storage) -> dict[str, Any]:
     disk = shutil.disk_usage(storage.root)
     per_space = db.execute(
@@ -175,6 +183,7 @@ def status(db: Session, storage: Storage) -> dict[str, Any]:
             "problems": integrity.problems[:50],
         },
         "queue": counts_by_state(db),
+        "worker": worker_state(db),
         "library": get_state(db, "library"),
         "failed_jobs": [{"kind": k, "error": e, "at": t} for k, e, t in failed_jobs],
     }

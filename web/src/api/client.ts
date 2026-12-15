@@ -65,6 +65,8 @@ export interface AdminStatus {
     problems: Record<string, unknown>[];
   } | null;
   queue: Record<string, number>;
+  /** Último latido del worker en la base de datos (cada minuto); null si aún no ha dado ninguno. */
+  worker?: { seen_at: string; version: string | null } | null;
   library: { built_at?: string; files?: number; spaces?: number; missing?: number };
   failed_jobs: { kind: string; error: string | null; at: string | null }[];
 }

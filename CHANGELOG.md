@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — Métricas y latido del worker
+
+- `GET /metrics` en formato Prometheus, con `CARRETE_METRICS_TOKEN` (sin él no existe): peticiones y
+  su duración por ruta, cola de tareas, latido del worker, copias, integridad, avisos sin atender y
+  disco. Ver «Métricas» en `docs/operacion.md`.
+- El worker deja un latido en la base de datos cada minuto. Administración → Estado enseña cuándo fue
+  el último y avisa si lleva más de 5 minutos sin dar señales.
+- Los registros de acceso llevan `route`, la ruta como plantilla, para agrupar peticiones del mismo
+  tipo sin depender de los identificadores.
+
 ### Añadido — Bloqueo de la app Android
 
 - App Android: bloqueo opcional con la huella o el PIN del móvil, en Ajustes → «Bloqueo de la app»

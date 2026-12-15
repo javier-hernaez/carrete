@@ -3,6 +3,8 @@
 Corre en su propio contenedor, sin acceso a red. Señales:
 - ``SIGTERM``/``SIGINT``: termina la tarea en curso y sale (cierre ordenado).
 - Escribe un latido en ``/tmp/carrete-worker-alive`` en cada vuelta; el healthcheck lo comprueba.
+- Cada minuto deja también un latido en la base de datos (``app_state``, clave ``worker``), para que
+  Administración y ``/metrics`` sepan si sigue vivo: el contenedor ``app`` no ve su ``/tmp``.
 """
 
 from __future__ import annotations
@@ -102,6 +104,10 @@ class Worker:
         with self.sessions() as session:
             requeued = queue.requeue_stale(session, STALE_AFTER)
             ratelimit.purge_old(session)
+            from app import __version__
+            from app.services.status import put_state
+
+            put_state(session, "worker", {"version": __version__})
             session.commit()
             from app.jobs.schedule import enqueue_due
 
