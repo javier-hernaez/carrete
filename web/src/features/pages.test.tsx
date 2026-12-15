@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { makeMe, mockApi, renderAt, SPACE_A } from "../test/render";
 
@@ -204,5 +205,73 @@ describe("app Android en Ajustes", () => {
       "/api/v1/app/android/apk",
     );
     expect(screen.getByAltText("Código QR con la dirección del servidor de Carrete")).toBeInTheDocument();
+  });
+});
+
+describe("bloqueo de la app Android en Ajustes", () => {
+  const setBridge = (bridge: unknown) => {
+    (window as unknown as { CarreteAndroid?: unknown }).CarreteAndroid = bridge;
+  };
+  afterEach(() => {
+    delete (window as unknown as { CarreteAndroid?: unknown }).CarreteAndroid;
+  });
+  const lockEvent = (on: boolean) =>
+    act(() => {
+      window.dispatchEvent(new CustomEvent("carrete-lock", { detail: on }));
+    });
+
+  it("se activa cuando la app confirma la huella y se puede cancelar", async () => {
+    const asked: boolean[] = [];
+    const bridge = {
+      pickPhotos: () => undefined,
+      version: () => 3,
+      lockAvailable: () => true,
+      lockEnabled: () => false,
+      // Como en la WebView: llamado fuera del objeto, falla.
+      setLock(this: unknown, on: boolean) {
+        if (this !== bridge) throw new Error("Java bridge method can't be invoked on a non-injected object");
+        asked.push(on);
+      },
+    };
+    setBridge(bridge);
+    mockApi({ "/api/v1/auth/sessions": [] });
+    const user = userEvent.setup();
+    renderAt("/ajustes");
+    const box = await screen.findByRole("checkbox", { name: "Bloquear con huella o PIN" });
+    expect(box).not.toBeChecked();
+
+    await user.click(box);
+    expect(asked).toEqual([true]);
+    expect(box).toBeDisabled(); // esperando a la huella
+    lockEvent(false); // la persona cancela
+    expect(box).toBeEnabled();
+    expect(box).not.toBeChecked();
+
+    await user.click(box);
+    lockEvent(true);
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(asked).toEqual([true, true, false]);
+  });
+
+  it("sin bloqueo de pantalla en el móvil explica qué hacer", async () => {
+    setBridge({
+      pickPhotos: () => undefined,
+      version: () => 3,
+      lockAvailable: () => false,
+      setLock: () => undefined,
+    });
+    mockApi({ "/api/v1/auth/sessions": [] });
+    renderAt("/ajustes");
+    expect(await screen.findByText(/pon antes un bloqueo de pantalla/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Bloquear con huella o PIN" })).not.toBeInTheDocument();
+  });
+
+  it("no aparece en el navegador ni con una app antigua", async () => {
+    setBridge({ pickPhotos: () => undefined, version: () => 2 });
+    mockApi({ "/api/v1/auth/sessions": [] });
+    renderAt("/ajustes");
+    expect(await screen.findByRole("heading", { name: "Ajustes" })).toBeInTheDocument();
+    expect(screen.queryByText("Bloqueo de la app")).not.toBeInTheDocument();
   });
 });

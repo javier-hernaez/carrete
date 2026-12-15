@@ -30,11 +30,17 @@ para «Compartir», el selector del sistema, la cola de subida en segundo plano 
 - **Pruebas en la JVM** con JUnit y MockWebServer (cola, cliente tus con corte y reanudación, URL del
   servidor), en lugar de Robolectric: cubren la lógica que importa sin descargar Android entero para las
   pruebas. Lo que depende del sistema (Compartir, notificaciones, pantalla apagada) se prueba a mano.
+- **Bloqueo con huella o PIN** (opcional, en Ajustes de la web dentro de la app): se usa el bloqueo
+  del propio móvil con `BiometricPrompt` del sistema (huella o cara y, si no, su PIN, patrón o
+  contraseña; en Android 9, la pantalla de confirmación del sistema), sin un PIN propio que guardar ni
+  la librería `androidx.biometric`. Se pide al abrir la app y al volver tras más de un minuto fuera;
+  mientras tanto la web queda tapada, y desde Android 13 tampoco sale en la vista de apps recientes.
+  Activarlo pide antes la huella para no dejar a nadie fuera, y si el móvil se queda sin bloqueo de
+  pantalla se quita solo. No cubre «Compartir», que solo añade fotos y no enseña ninguna.
 - **QR**: la web muestra un QR con `carrete:https://…`; la cámara del móvil lo abre en la app, que se
   registra para ese esquema. Así no hace falta incluir un lector de códigos.
 
 ## Pendiente
 
-- **Bloqueo con huella o PIN**: no incluido en esta versión.
 - **Prueba guiada en un móvil real**: compartir 50 fotos desde WhatsApp con la
   pantalla apagada a mitad de proceso. Ver `docs/operacion.md`.

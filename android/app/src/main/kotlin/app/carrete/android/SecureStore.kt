@@ -29,6 +29,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("wifi_only_videos", true)
         set(value) = prefs.edit().putBoolean("wifi_only_videos", value).apply()
 
+    /** Pedir la huella o el PIN del móvil al abrir la app (se activa desde Ajustes de la web). */
+    var appLock: Boolean
+        get() = prefs.getBoolean("app_lock", false)
+        set(value) = prefs.edit().putBoolean("app_lock", value).apply()
+
     var token: String?
         get() = prefs.getString("token", null)?.let { decrypt(it) }
         set(value) {
