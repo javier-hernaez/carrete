@@ -21,7 +21,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { api, type AssetItem } from "../../api/client";
 import { errorMessage } from "../../app/errors";
-import { canEdit, useSession } from "../../app/session";
+import { canEdit, isOwner, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
 import { Alert } from "../../design-system/components/Card";
 import { Dialog } from "../../design-system/components/Dialog";
@@ -29,14 +29,17 @@ import { EmptyState } from "../../design-system/components/EmptyState";
 import { useAssetActions } from "../photos/actions";
 import { readFilters, tagCount, toApiParams, withTags } from "../photos/filters";
 import { Grid } from "../photos/Grid";
+import { GridSizeControl } from "../photos/GridSizeControl";
 import { thumbHashToPlaceholder } from "../../media/thumbhash";
 import { Viewer } from "../photos/Viewer";
 import { ViewerActions } from "../photos/ViewerActions";
 import { SelectionBar } from "../selection/SelectionBar";
 import { useSelection } from "../selection/useSelection";
+import { ShareDialog } from "../share/ShareDialog";
 import { TagFilter } from "../tags/TagFilter";
 import { useTags } from "../tags/tags";
 import { showToast } from "../toast/toast";
+import page from "../page.module.css";
 import { albumRange } from "./range";
 import styles from "./albums.module.css";
 
@@ -44,10 +47,20 @@ export function AlbumPage() {
   const { space } = useSession();
   const { albumId = "" } = useParams();
   if (!space) return null;
-  return <AlbumDetail spaceId={space.id} albumId={albumId} editor={canEdit(space)} />;
+  return <AlbumDetail spaceId={space.id} albumId={albumId} editor={canEdit(space)} owner={isOwner(space)} />;
 }
 
-function AlbumDetail({ spaceId, albumId, editor }: { spaceId: string; albumId: string; editor: boolean }) {
+function AlbumDetail({
+  spaceId,
+  albumId,
+  editor,
+  owner,
+}: {
+  spaceId: string;
+  albumId: string;
+  editor: boolean;
+  owner: boolean;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -86,6 +99,8 @@ function AlbumDetail({ spaceId, albumId, editor }: { spaceId: string; albumId: s
   const selection = useSelection(ids);
   const actions = useAssetActions(spaceId);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(false);
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["album"] }),
@@ -98,10 +113,11 @@ function AlbumDetail({ spaceId, albumId, editor }: { spaceId: string; albumId: s
   });
   const viewing = params.get("ver");
   const index = viewing ? items.findIndex((a) => a.id === viewing) : -1;
-  const open = (i: number) => {
+  const open = (i: number, play = autoPlay && viewing !== null) => {
     const next = new URLSearchParams(params);
     const id = items[i]?.id;
     if (!id) return;
+    setAutoPlay(play);
     next.set("ver", id);
     setParams(next, { replace: viewing !== null });
   };
@@ -133,7 +149,13 @@ function AlbumDetail({ spaceId, albumId, editor }: { spaceId: string; albumId: s
         <p className={styles.muted}>
           {a.count} {a.count === 1 ? "elemento" : "elementos"}
           {a.first && ` · ${albumRange(a.first, a.last)}`}
+          {a.shared && <span className={page.badge}>Con enlace público</span>}
         </p>
+        <div className={styles.toolbarStart}>
+          {items.length > 1 && <Button onClick={() => open(0, true)}>Pase de fotos</Button>}
+          {owner && <Button onClick={() => setSharing(true)}>Compartir…</Button>}
+          <GridSizeControl />
+        </div>
         {editor ? (
           <textarea
             className={styles.description}
@@ -258,6 +280,7 @@ function AlbumDetail({ spaceId, albumId, editor }: { spaceId: string; albumId: s
           index={index}
           onIndex={open}
           onClose={close}
+          autoPlay={autoPlay}
           actions={(asset) =>
             editor ? (
               <ViewerActions
@@ -293,6 +316,14 @@ function AlbumDetail({ spaceId, albumId, editor }: { spaceId: string; albumId: s
               />
             ) : null
           }
+        />
+      )}
+      {sharing && (
+        <ShareDialog
+          spaceId={spaceId}
+          albumId={albumId}
+          albumName={a.name}
+          onClose={() => setSharing(false)}
         />
       )}
       {confirmDelete && (

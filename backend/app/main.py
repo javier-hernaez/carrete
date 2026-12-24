@@ -29,6 +29,7 @@ from app.api import (
     map,
     meta,
     metrics,
+    shares,
     spaces,
     tags,
     uploads,
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.include_router(uploads.router)
     app.include_router(assets.router)
     app.include_router(albums.router)
+    app.include_router(shares.router)
     app.include_router(tags.router)
     app.include_router(duplicates.router)
     app.include_router(exports.router)

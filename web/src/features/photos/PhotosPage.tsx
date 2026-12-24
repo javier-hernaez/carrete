@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AssetItem } from "../../api/client";
 import { canEdit, useSession } from "../../app/session";
@@ -12,7 +12,11 @@ import { readFilters, activeCount, withTags } from "./filters";
 import { FiltersBar } from "./FiltersBar";
 import { formatMonth } from "./format";
 import { Grid, type GridController } from "./Grid";
+import { GridSizeControl } from "./GridSizeControl";
+import { Memories } from "./Memories";
+import { hideToday, readHiddenDay, today, useMemories } from "./memories";
 import styles from "./photos.module.css";
+import { SearchBox } from "./SearchBox";
 import { QuickFilters } from "./QuickFilters";
 import { monthsOf, useTimelineWindow } from "./useTimelineWindow";
 import { SelectionBar } from "../selection/SelectionBar";
@@ -51,7 +55,13 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
   const random = useRandomPick(spaceId);
   // El recuerdo al azar puede no estar entre lo cargado de la lista: se abre en un visor propio.
   const randomOpen = index < 0 && !!viewing && random.data?.id === viewing ? random.data : null;
-  const showRandom = activeCount(filters) === 0;
+  const unfiltered = activeCount(filters) === 0;
+  const memories = useMemories(spaceId, unfiltered || params.has("recuerdo"));
+  const [hiddenDay, setHiddenDay] = useState(readHiddenDay);
+  // Un recuerdo se abre con sus fotos, no con toda la línea temporal: se pasa solo por las de ese año.
+  const memory = memories.data?.memories.find((m) => String(m.year) === params.get("recuerdo"));
+  const memoryIndex = memory ? memory.items.findIndex((a) => a.id === viewing) : -1;
+  const hasMemories = (memories.data?.memories.length ?? 0) > 0 && hiddenDay !== today();
   const { ensure } = assets;
 
   // Con el visor abierto, las vecinas ya cargadas: pasar de foto no se queda en un hueco.
@@ -73,7 +83,15 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
   const close = () => {
     const next = new URLSearchParams(params);
     next.delete("ver");
+    next.delete("recuerdo");
     setParams(next, { replace: true });
+  };
+  const openMemory = (year: number, id: string | undefined) => {
+    if (!id) return;
+    const next = new URLSearchParams(params);
+    next.set("recuerdo", String(year));
+    next.set("ver", id);
+    setParams(next, { replace: viewing !== null });
   };
 
   const total = assets.total;
@@ -85,27 +103,43 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
             ? ""
             : `${total.toLocaleString("es")} ${total === 1 ? "elemento" : "elementos"}`}
         </p>
-        {months.length > 1 && (
-          <label className={styles.jump}>
-            <span className="visually-hidden">Ir a</span>
-            <select
-              value=""
-              onChange={(e) => {
-                const month = months[Number(e.target.value)];
-                if (month) grid.current?.scrollToItem(month.first);
-              }}
-            >
-              <option value="">Ir a…</option>
-              {months.map((m, i) => (
-                <option key={`${m.year}-${m.month}`} value={i}>
-                  {formatMonth(m.year, m.month)} ({m.count})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <div className={styles.tools}>
+          <GridSizeControl />
+          {months.length > 1 && (
+            <label className={styles.jump}>
+              <span className="visually-hidden">Ir a</span>
+              <select
+                value=""
+                onChange={(e) => {
+                  const month = months[Number(e.target.value)];
+                  if (month) grid.current?.scrollToItem(month.first);
+                }}
+              >
+                <option value="">Ir a…</option>
+                {months.map((m, i) => (
+                  <option key={`${m.year}-${m.month}`} value={i}>
+                    {formatMonth(m.year, m.month)} ({m.count})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       </div>
-      {showRandom && (
+      <SearchBox />
+      {unfiltered && memories.data && hasMemories && (
+        <Memories
+          data={memories.data}
+          onOpen={(year) =>
+            openMemory(year, memories.data.memories.find((m) => m.year === year)?.items[0]?.id)
+          }
+          onHide={() => {
+            hideToday();
+            setHiddenDay(today());
+          }}
+        />
+      )}
+      {unfiltered && !memories.isPending && !hasMemories && (
         <RandomPick
           query={random}
           onOpen={(asset) => {
@@ -154,7 +188,18 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
           onSelectAll={selection.selectAll}
         />
       )}
-      {randomOpen && (
+      {memory && memoryIndex >= 0 && (
+        <Viewer
+          items={memory.items}
+          index={memoryIndex}
+          onIndex={(i) => openMemory(memory.year, memory.items[i]?.id)}
+          onClose={close}
+          actions={(asset) =>
+            editor ? <ViewerActions spaceId={spaceId} asset={asset} onRemoved={close} /> : null
+          }
+        />
+      )}
+      {memoryIndex < 0 && randomOpen && (
         <Viewer
           items={[randomOpen]}
           index={0}
@@ -166,7 +211,7 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
           }
         />
       )}
-      {index >= 0 && (
+      {memoryIndex < 0 && index >= 0 && (
         <Viewer
           items={assets.items}
           index={index}

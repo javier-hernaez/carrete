@@ -4,13 +4,16 @@ Breves a propósito: Carrete lo usan unas pocas personas y lo mantiene una.
 
 ## Acceso
 - Solo entra quien recibe una invitación. Nadie comparte cuenta.
+- Para enseñar un álbum a alguien de fuera, un enlace público con caducidad. Con fotos de menores o
+  delicadas, siempre con contraseña, mandada por otro sitio. Se retira cuando ya no haga falta.
 - Segundo factor obligatorio para todos mientras Carrete esté abierto a internet.
 - El administrador revisa cada trimestre la lista de personas y desactiva o borra a quien ya no deba entrar.
 - Ante la pérdida de un móvil: cerrar sus sesiones desde Ajustes (o el administrador) y, si hace falta,
   restablecer el segundo factor con un enlace.
 
 ## Uso aceptable y clasificación
-- Uso doméstico. Todo lo que hay en un espacio es privado de sus miembros.
+- Uso doméstico. Todo lo que hay en un espacio es privado de sus miembros, salvo los álbumes que su
+  propietario comparta con un enlace.
 - No se suben documentos ni nada que no sea una foto o un vídeo (la aplicación lo rechaza).
 
 ## Copias

@@ -20,3 +20,4 @@ importante (nuevo despliegue, copia externa, abrir a más personas).
 | R13 | El administrador ve y modifica los espacios ajenos | 3 | 2 | 6 | Decisión deliberada: acceso de propietario a todo; cada acción queda en la auditoría; 2FA y reautenticación en lo sensible | **Aceptado** |
 | R14 | Abuso de recursos (subidas masivas que llenan el disco) | 2 | 2 | 4 | Solo personas invitadas; tamaño máximo por fichero; reserva de disco; avisos al 80 y 90 % | Bajo |
 | R15 | Pérdida de la clave `CARRETE_SECRET_KEY` | 1 | 2 | 2 | Copia en el gestor de contraseñas; sin ella hay que volver a activar el 2FA de todos | Bajo |
+| R16 | Un enlace público acaba en manos de quien no debía | 2 | 2 | 4 | Solo álbumes y solo el propietario; caducidad de 30 días por defecto; contraseña opcional; retirada inmediata; sin nombres, lugares ni metadatos; originales solo si se marca; `CARRETE_PUBLIC_LINKS=false` los apaga todos | Bajo |

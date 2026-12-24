@@ -35,6 +35,8 @@ def test_outsider_sees_nothing_of_a_foreign_space(  # type: ignore[no-untyped-de
     etiqueta = lucia.post(
         f"/api/v1/spaces/{familia}/tags", json={"name": "Familia secreta", "asset_ids": [foto]}
     ).json()["id"]
+    comentario = lucia.post(f"/api/v1/assets/{foto}/comments", json={"body": "Qué secreta"}).json()["id"]
+    enlace = lucia.post(f"/api/v1/spaces/{familia}/albums/{album}/shares", json={}).json()
     export = lucia.post(f"/api/v1/spaces/{familia}/exports", json={"ids": [foto]})
     assert export.status_code == 201, export.text
     export_id = export.json()["id"]
@@ -56,6 +58,15 @@ def test_outsider_sees_nothing_of_a_foreign_space(  # type: ignore[no-untyped-de
         ("get", f"{s}/days", None),
         ("get", f"{s}/assets/random", None),
         ("get", f"{s}/counters", None),
+        ("get", f"{s}/memories?day=2026-01-01", None),
+        ("get", f"{s}/stats", None),
+        ("post", f"/api/v1/assets/{foto}/reprocess", None),
+        ("get", f"/api/v1/assets/{foto}/comments", None),
+        ("post", f"/api/v1/assets/{foto}/comments", {"body": "hola"}),
+        ("delete", f"/api/v1/assets/{foto}/comments/{comentario}", None),
+        ("get", f"{s}/albums/{album}/shares", None),
+        ("post", f"{s}/albums/{album}/shares", {}),
+        ("delete", f"{s}/albums/{album}/shares/{enlace['id']}", None),
         ("get", f"{s}/trash", None),
         ("post", f"{s}/trash/empty", {"confirm_name": "Familia"}),
         ("post", f"{s}/assets/check", {"sha256": ["0" * 64]}),
@@ -99,6 +110,9 @@ def test_outsider_sees_nothing_of_a_foreign_space(  # type: ignore[no-untyped-de
     p = f"/api/v1/spaces/{pareja}"
     assert pedro.get(f"{p}/albums/{album}").status_code == 404
     assert pedro.get(f"{p}/tags", params={"album_id": album}).status_code == 404
+    # (los enlaces públicos son cosa del propietario: se prueba con quien lo es de «Pareja»)
+    assert javier.get(f"{p}/albums/{album}/shares").status_code == 404
+    assert javier.post(f"{p}/albums/{album}/shares", json={}).status_code == 404
     assert pedro.get(f"{p}/exports/{export_id}").status_code == 404
     assert pedro.get(f"{p}/exports/{export_id}/files/1").status_code == 404
     assert pedro.post(f"{p}/exports", json={"album_ids": [album]}).status_code == 404

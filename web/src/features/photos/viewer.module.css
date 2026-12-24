@@ -36,6 +36,30 @@
   cursor: pointer;
 }
 
+.tool {
+  position: relative;
+}
+
+.toolBadge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: #f0954f;
+  color: #1a120c;
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  line-height: 18px;
+  text-align: center;
+}
+
+.toolBadge::after {
+  content: attr(data-count);
+}
+
 .tool:hover,
 .tool[aria-pressed="true"] {
   background: rgb(255 255 255 / 12%);
@@ -50,6 +74,8 @@
   position: relative;
   flex: 1;
   display: grid;
+  /* Una celda del tamaño del hueco: una foto alta se encoge en vez de agrandar la fila. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
   touch-action: none;
@@ -107,27 +133,37 @@
   padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
 }
 
+/* En el móvil el panel ocupa el sitio de los botones y la foto se encoge para verse entera. */
 .info {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  flex: none;
   max-height: 50vh;
   overflow-y: auto;
   padding: var(--space-4) var(--space-5);
-  /* Opaco: en el móvil el panel tapa los botones de acción y no deben transparentarse. */
   background: rgb(20 18 16);
   border-top: 1px solid rgb(255 255 255 / 12%);
 }
 
+@media (max-width: 899px) {
+  .viewer[data-info] .actions {
+    display: none;
+  }
+}
+
 @media (min-width: 900px) {
   .info {
+    position: absolute;
     top: 60px;
-    left: auto;
+    right: 0;
+    bottom: 0;
     width: 340px;
     max-height: none;
     border-top: 0;
     border-left: 1px solid rgb(255 255 255 / 12%);
+  }
+
+  .viewer[data-info] .stage,
+  .viewer[data-info] .actions {
+    margin-right: 340px;
   }
 }
 
@@ -187,4 +223,105 @@
 .coords {
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.links a {
+  color: inherit;
+}
+
+.description::placeholder {
+  color: rgb(242 238 232 / 70%);
+}
+
+.description {
+  resize: vertical;
+}
+
+.comments {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
+.commentsTitle {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.commentList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.commentHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.commentHead time {
+  opacity: 0.7;
+}
+
+.commentBody {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.commentRemove {
+  min-height: var(--touch-target);
+  margin-left: auto;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Pase de fotos: solo la foto. */
+.viewer[data-playing] .toolbar,
+.viewer[data-playing] .nav {
+  display: none;
+}
+
+.viewer[data-playing] .media {
+  width: 100%;
+  height: 100%;
+}
+
+.stop {
+  position: absolute;
+  right: var(--space-3);
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: var(--text-sm);
+  cursor: pointer;
 }

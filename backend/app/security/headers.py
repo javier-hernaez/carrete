@@ -58,6 +58,7 @@ def security_headers(settings: Settings) -> list[tuple[bytes, bytes]]:
         "content-security-policy": build_csp(settings),
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
+        "x-robots-tag": "noindex, nofollow",
         "referrer-policy": "same-origin",
         "cross-origin-opener-policy": "same-origin",
         "cross-origin-resource-policy": "same-origin",
@@ -109,6 +110,17 @@ def route_template(scope: Scope) -> str:
     return f"{path}/{{path}}" if isinstance(route, Mount) else str(path)
 
 
+# Páginas de la web cuya dirección lleva un secreto (invitación, restablecimiento, enlace público).
+_SECRET_PAGE_RE = re.compile(r"^/(invitacion|restablecer|compartido)/[^/]+")
+
+
+def loggable_path(path: str, route: str) -> str:
+    """La ruta para el registro, sin *tokens*: quien lea los registros no debe poder usar un enlace."""
+    if "{token}" in route:
+        return route
+    return _SECRET_PAGE_RE.sub(r"/\1/{token}", path)
+
+
 class RequestContextMiddleware:
     """Asigna un identificador a cada petición, lo devuelve en ``X-Request-ID``, registra el acceso y lo
     cuenta en las métricas (sin las rutas silenciosas: salud y métricas, que se consultan sin parar)."""
@@ -150,6 +162,7 @@ class RequestContextMiddleware:
                 seconds = time.perf_counter() - started
                 method = str(scope.get("method", ""))
                 route = route_template(scope)
+                path = loggable_path(path, route)
                 if self.metrics is not None:
                     self.metrics.observe(method, route, status, seconds)
                 log.info(

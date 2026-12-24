@@ -30,6 +30,11 @@ export type AndroidApp = S["AndroidApp"];
 export type MapCluster = S["Cluster"];
 export type Suggestion = S["SuggestionOut"];
 export type Passkey = S["PasskeyOut"];
+export type Share = S["ShareOut"];
+export type Comment = S["CommentOut"];
+export type Memories = S["MemoriesOut"];
+export type SpaceStats = S["StatsOut"];
+export type PublicAlbum = S["PublicAlbum"];
 
 interface Run {
   started_at: string;
@@ -68,7 +73,7 @@ export interface AdminStatus {
   /** Último latido del worker en la base de datos (cada minuto); null si aún no ha dado ninguno. */
   worker?: { seen_at: string; version: string | null } | null;
   library: { built_at?: string; files?: number; spaces?: number; missing?: number };
-  failed_jobs: { kind: string; error: string | null; at: string | null }[];
+  failed_jobs: { id: string; kind: string; error: string | null; at: string | null }[];
 }
 
 /** Error de la API en formato problem+json (RFC 9457). */
@@ -224,6 +229,24 @@ export const api = {
     apiFetch<BatchResult>(`/api/v1/spaces/${space}/assets/batch`, json({ ids, action, ...extra })),
   updateAsset: (id: string, body: S["AssetPatch"]) =>
     apiFetch<undefined>(`/api/v1/assets/${id}`, patch(body)),
+  reprocess: (id: string) => apiFetch<undefined>(`/api/v1/assets/${id}/reprocess`, post),
+  comments: (id: string) => apiFetch<Comment[]>(`/api/v1/assets/${id}/comments`),
+  addComment: (id: string, body: string) =>
+    apiFetch<Comment>(`/api/v1/assets/${id}/comments`, json({ body })),
+  deleteComment: (id: string, comment: string) =>
+    apiFetch<undefined>(`/api/v1/assets/${id}/comments/${comment}`, del),
+  memories: (space: string, day: string) => apiFetch<Memories>(`/api/v1/spaces/${space}/memories?day=${day}`),
+  stats: (space: string) => apiFetch<SpaceStats>(`/api/v1/spaces/${space}/stats`),
+  shares: (space: string, album: string) =>
+    apiFetch<Share[]>(`/api/v1/spaces/${space}/albums/${album}/shares`),
+  createShare: (space: string, album: string, body: S["ShareIn"]) =>
+    apiFetch<Share>(`/api/v1/spaces/${space}/albums/${album}/shares`, json(body)),
+  revokeShare: (space: string, album: string, id: string) =>
+    apiFetch<undefined>(`/api/v1/spaces/${space}/albums/${album}/shares/${id}`, del),
+  // Enlaces públicos: sin sesión
+  publicAlbum: (token: string) => apiFetch<PublicAlbum>(`/api/v1/public/albums/${encodeURIComponent(token)}`),
+  unlockAlbum: (token: string, password: string) =>
+    apiFetch<undefined>(`/api/v1/public/albums/${encodeURIComponent(token)}/unlock`, json({ password })),
   counters: (space: string) => apiFetch<Counters>(`/api/v1/spaces/${space}/counters`),
   activity: (space: string, before?: string) =>
     apiFetch<Activity[]>(`/api/v1/spaces/${space}/activity${before ? `?before=${before}` : ""}`),
@@ -299,6 +322,9 @@ export const api = {
   adminInvite: () => apiFetch<S["LinkOut"]>("/api/v1/admin/invitations", post),
   adminAudit: (params: Record<string, string>) =>
     apiFetch<AuditPage>(`/api/v1/admin/audit?${new URLSearchParams(params).toString()}`),
+  adminRetryJobs: (job?: string) =>
+    apiFetch<{ count: number }>(`/api/v1/admin/jobs/retry${job ? `?job_id=${job}` : ""}`, post),
+  adminDiscardJob: (id: string) => apiFetch<undefined>(`/api/v1/admin/jobs/${id}`, del),
   adminNotices: () => apiFetch<AdminNotice[]>("/api/v1/admin/notices"),
   adminAckNotice: (id: string) => apiFetch<undefined>(`/api/v1/admin/notices/${id}/ack`, post),
 };

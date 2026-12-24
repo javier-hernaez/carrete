@@ -15,6 +15,7 @@ son de prioridad media o baja y están anotados abajo.
 | V2.9 Criptografía de verificadores | — | — | No hay certificados de cliente |
 | V3 Sesiones | Identificador aleatorio, hash en servidor, cookie `__Host-` `HttpOnly` `Secure` `SameSite`, caducidad, revocación, reautenticación | ✅ | `services/auth.py`, `test_session_cookie_attributes` |
 | V4 Control de acceso | Denegación por defecto, en servidor, 404 a lo ajeno, matriz de roles | ✅ | `services/spaces.py`, `test_spaces_are_isolated`, `test_role_matrix` |
+| V4.1 Acceso sin sesión | Solo los álbumes con enlace público en vigor, por rutas aparte y con la comprobación en cada fichero | ✅ | `services/shares.py`, `test_shares.py` |
 | V4.2.2 CSRF | Origin estricto + cabecera propia | ✅ | `security/csrf.py`, `test_csrf_protection` |
 | V5 Validación y codificación | Pydantic, consultas parametrizadas, React escapa, nombres de fichero nunca como rutas | ✅ | `api/*`, `storage/naming.py` |
 | V6 Criptografía | AES-256-GCM, HKDF por propósito, CSPRNG | ✅ | `security/crypto.py` |

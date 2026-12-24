@@ -46,8 +46,14 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          const copy = response.clone();
-          void caches.open(CACHE).then((cache) => cache.put("/", copy));
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE).then((cache) => cache.put("/", copy));
+            return response;
+          }
+          // Servidor reiniciándose (502 del proxy): mejor el armazón guardado que una página de error
+          // ajena. Y nunca se guarda un error en su lugar.
+          if (response.status >= 500) return caches.match("/").then((hit) => hit || response);
           return response;
         })
         .catch(() => caches.match("/").then((hit) => hit || Response.error())),

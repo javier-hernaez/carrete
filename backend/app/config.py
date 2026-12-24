@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     )
 
     require_2fa: bool = True
+    # Enlaces públicos a un álbum. Con «false» no se pueden crear y los que hubiera dejan de abrirse.
+    public_links: bool = True
     # Código del asistente inicial. Si no se define, se genera uno y se imprime en el registro.
     setup_token: SecretStr | None = None
     max_upload_bytes: int = Field(default=10 * GIB, gt=0)

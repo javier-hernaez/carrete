@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 
 import type { AssetItem, DayCount } from "../../api/client";
 import { dayKey, formatDay } from "./format";
+import { columnsFor, useGridSize } from "./gridSize";
 import styles from "./photos.module.css";
 import { Scrubber } from "./Scrubber";
 import { Thumb } from "./Thumb";
@@ -113,8 +114,7 @@ export function Grid({
     selected: () => selected ?? new Set(),
     replace: (next) => onReplace?.(next),
   });
-  const target = width < 600 ? 104 : 168;
-  const columns = Math.max(3, Math.floor(width / target));
+  const columns = columnsFor(width, useGridSize());
   const gap = 3;
   const cell = (width - gap * (columns - 1)) / columns;
 

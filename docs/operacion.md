@@ -124,7 +124,17 @@ otra forma de borrar originales.
 
 El `worker` revisa cada 15 minutos y avisa en Administración si: el disco pasa del 80 % o del 90 %, la
 copia de la base de datos tiene más de 2 horas, hay originales sin copiar desde hace más de 15 minutos,
-la verificación de integridad encuentra problemas, o hay ráfagas de accesos fallidos.
+la verificación de integridad encuentra problemas o lleva más de 9 días sin completarse, hay tareas
+fallidas, o hay ráfagas de accesos fallidos.
+
+Las tareas fallidas se ven en Administración → Estado, con «Reintentar» y «Descartar». Descartar una solo
+la quita de la lista: el original sigue guardado y la foto se puede volver a procesar desde el visor.
+
+## Enlaces públicos
+
+El propietario de un espacio comparte un álbum con «Compartir…»; desde ahí mismo se retira. Para apagarlos
+todos a la vez, `CARRETE_PUBLIC_LINKS=false` en `.env` y `docker compose up -d`: no se crean y los que hubiera
+dejan de abrirse (vuelven si se quita). Qué enseñan y qué no: [ADR 0011](adr/0011-enlaces-publicos.md).
 
 ## Importar fotos antiguas
 

@@ -97,10 +97,11 @@ export function mockApi(routes: Routes = {}) {
         }
         return Promise.resolve(json({ total: page?.items?.length ?? 0, days }));
       }
+      if (url.pathname.endsWith("/memories")) return Promise.resolve(json({ exact: true, memories: [] }));
       if (url.pathname.endsWith("/assets/random")) return Promise.resolve(json(null));
       if (
-        ["/members", "/albums", "/tags", "/suggestions", "/passkeys", "/map"].some((s) =>
-          url.pathname.endsWith(s),
+        ["/members", "/albums", "/tags", "/suggestions", "/passkeys", "/map", "/comments", "/shares"].some(
+          (s) => url.pathname.endsWith(s),
         )
       )
         return Promise.resolve(json([]));

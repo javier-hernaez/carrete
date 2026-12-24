@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.db.models import AppState, Asset, BackupRun, Blob, IntegrityRun, Space
+from app.db.models import AppState, Asset, BackupRun, Blob, IntegrityRun, Job, Notice, Space
 from app.services.notices import raise_notice
 from app.storage.files import Storage
 
@@ -20,6 +20,8 @@ DISK_WARN = 0.80
 DISK_CRITICAL = 0.90
 BACKUP_MAX_AGE = timedelta(hours=2)
 ORIGINAL_BACKUP_DELAY = timedelta(minutes=15)
+# La verificación de integridad es semanal: dos días de margen antes de avisar.
+INTEGRITY_MAX_AGE = timedelta(days=9)
 
 
 def put_state(db: Session, key: str, value: dict[str, Any]) -> None:
@@ -131,6 +133,38 @@ def health_checks(db: Session, storage: Storage) -> list[str]:
             dedup_key="originals_not_backed_up",
         )
         raised.append("originals_not_backed_up")
+
+    failed, latest = db.execute(
+        select(func.count(), func.max(Job.finished_at)).where(Job.state == "failed")
+    ).one()
+    # Un aviso por cada tanda de fallos: si ya se ha leído y no hay ninguno nuevo, no se repite.
+    if failed and latest is not None:
+        key = f"jobs_failed:{latest.isoformat()}"
+        if db.scalar(select(Notice.id).where(Notice.dedup_key == key).limit(1)) is None:
+            raise_notice(
+                db,
+                "jobs_failed",
+                "Hay 1 tarea que ha fallado. Se puede reintentar desde el estado."
+                if failed == 1
+                else f"Hay {failed} tareas que han fallado. Se pueden reintentar desde el estado.",
+                severity="warning",
+                dedup_key=key,
+            )
+            raised.append("jobs_failed")
+
+    # Sin ninguna verificación todavía, cuenta desde el primer original (instalación recién hecha).
+    checked = db.scalar(select(func.max(IntegrityRun.finished_at))) or db.scalar(
+        select(func.min(Blob.created_at))
+    )
+    if checked is not None and datetime.now(UTC) - checked > INTEGRITY_MAX_AGE:
+        raise_notice(
+            db,
+            "integrity_late",
+            "Hace más de una semana que no se verifica la integridad de los originales.",
+            severity="warning",
+            dedup_key="integrity_late",
+        )
+        raised.append("integrity_late")
     return raised
 
 
@@ -155,10 +189,8 @@ def status(db: Session, storage: Storage) -> dict[str, Any]:
     pending = (
         db.scalar(select(func.count()).where(Blob.backed_up_at.is_(None), Blob.purged_at.is_(None))) or 0
     )
-    from app.db.models import Job
-
     failed_jobs = db.execute(
-        select(Job.kind, Job.last_error, Job.finished_at)
+        select(Job.id, Job.kind, Job.last_error, Job.finished_at)
         .where(Job.state == "failed")
         .order_by(Job.finished_at.desc())
         .limit(20)
@@ -185,5 +217,5 @@ def status(db: Session, storage: Storage) -> dict[str, Any]:
         "queue": counts_by_state(db),
         "worker": worker_state(db),
         "library": get_state(db, "library"),
-        "failed_jobs": [{"kind": k, "error": e, "at": t} for k, e, t in failed_jobs],
+        "failed_jobs": [{"id": str(i), "kind": k, "error": e, "at": t} for i, k, e, t in failed_jobs],
     }
