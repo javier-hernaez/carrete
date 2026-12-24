@@ -22,7 +22,7 @@ class QueueStoreTest {
 
         val again = QueueStore(root) // «se reinicia el móvil»
         assertEquals(2, again.pending().size)
-        assertEquals(listOf(photo.id), again.pending(includeVideos = false).map { it.id })
+        assertEquals(listOf(photo.id), again.pending { !it.isVideo }.map { it.id })
         assertEquals("alb", again.all().first { it.id == video.id }.albumId)
 
         again.finish(photo, QueueItem.DONE)
@@ -31,6 +31,44 @@ class QueueStoreTest {
         assertEquals(QueueStore.Summary(1, 1, 0, 0), again.summary("lote"))
         again.forgetFinished()
         assertTrue(again.all().isEmpty())
+    }
+
+    @Test
+    fun recuerda_por_que_fallaron_y_olvida_lo_que_salio_bien() {
+        val store = QueueStore(tmp.newFolder("fallos"))
+        val good = store.add("a".byteInputStream(), "a.jpg", 1, null, "esp", null, false, "lote")
+        val bad = store.add("b".byteInputStream(), "b.tiff", 1, null, "esp", null, false, "lote")
+        store.finish(good, QueueItem.DONE)
+        store.finish(bad, QueueItem.FAILED, "No es una foto admitida")
+        store.forgetFinished()
+        assertTrue(store.all().isEmpty())
+        assertEquals(listOf(QueueStore.Failure("b.tiff", "No es una foto admitida")), store.failures())
+        store.clearFailures()
+        assertTrue(store.failures().isEmpty())
+    }
+
+    @Test
+    fun una_copia_cortada_no_deja_restos() {
+        val root = tmp.newFolder("cortada")
+        val broken = object : java.io.InputStream() {
+            override fun read(): Int = throw java.io.IOException("sin espacio")
+        }
+        try {
+            QueueStore(root).add(broken, "a.mp4", 1, null, "esp", null, true, "lote")
+        } catch (e: java.io.IOException) {
+            // esperado
+        }
+        assertEquals(0, File(root, "files").listFiles()!!.size)
+    }
+
+    @Test
+    fun apagar_la_copia_automatica_solo_quita_lo_suyo() {
+        val store = QueueStore(tmp.newFolder("auto"))
+        val chosen = store.add("a".byteInputStream(), "a.jpg", 1, null, "esp", null, false, "lote")
+        store.addReference("content://media/1", "b.jpg", 1, null, "esp", null, false, "auto", null, auto = true)
+        assertTrue(QueueStore(File(tmp.root, "auto")).all().any { it.auto })
+        store.dropAuto()
+        assertEquals(listOf(chosen.id), store.all().map { it.id })
     }
 
     @Test

@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { api } from "../../api/client";
+import { PageTitle } from "../../app/PageTitle";
 import { useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { PageTitle } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import styles from "../page.module.css";
 import { describe } from "./describe";

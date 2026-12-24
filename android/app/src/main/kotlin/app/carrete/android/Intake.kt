@@ -23,12 +23,13 @@ import java.util.UUID
 class Intake(private val context: Context) {
     data class Result(val added: Int, val failed: Int)
 
-    fun enqueue(uris: List<Uri>, spaceId: String, albumId: String?): Result {
+    fun enqueue(uris: List<Uri>, spaceId: String, albumId: String?, onProgress: (Int) -> Unit = {}): Result {
         val store = UploadWorker.queueStore(context)
         val batch = UUID.randomUUID().toString()
         var added = 0
         var failed = 0
-        for (uri in uris) {
+        for ((index, uri) in uris.withIndex()) {
+            onProgress(index + 1)
             // Un fichero que no se puede leer no debe tumbar el lote entero.
             try {
                 val (name, size, mtime) = describe(uri)

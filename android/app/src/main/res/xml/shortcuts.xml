@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Manteniendo pulsado el icono de la app. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_upload"
+        android:shortcutId="subir"
+        android:shortcutLongLabel="@string/shortcut_upload_long"
+        android:shortcutShortLabel="@string/shortcut_upload">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.carrete.android.MainActivity"
+            android:targetPackage="app.carrete.android">
+            <extra
+                android:name="ruta"
+                android:value="/subir" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_review"
+        android:shortcutId="revisar"
+        android:shortcutLongLabel="@string/shortcut_review_long"
+        android:shortcutShortLabel="@string/shortcut_review">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.carrete.android.MainActivity"
+            android:targetPackage="app.carrete.android">
+            <extra
+                android:name="ruta"
+                android:value="/revisar" />
+        </intent>
+    </shortcut>
+</shortcuts>

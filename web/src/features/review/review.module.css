@@ -6,6 +6,7 @@
   flex-direction: column;
   background: var(--color-viewer-bg);
   color: var(--color-viewer-text);
+  --color-focus: #ffd15c;
   user-select: none;
 }
 
@@ -38,13 +39,27 @@
   grid-column: 1 / -1;
   width: 100%;
   height: 3px;
-  accent-color: #f0954f;
+  background: #333;
+}
+
+.progress::-webkit-progress-bar {
+  background: #333;
+}
+
+.progress::-webkit-progress-value {
+  background: #ffc21a;
+}
+
+.progress::-moz-progress-bar {
+  background: #ffc21a;
 }
 
 .stage {
   position: relative;
   flex: 1;
   display: grid;
+  /* La fila mide lo que el hueco, no lo que la foto: si no, una vertical tapa los botones. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   padding: var(--space-2);
@@ -71,7 +86,6 @@
   border-radius: var(--radius-md);
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.08em;
   background: rgb(0 0 0 / 35%);
 }
 
@@ -88,7 +102,7 @@
 }
 
 .favorite {
-  color: #ffd27a;
+  color: #ffd15c;
 }
 
 .meta {
@@ -130,7 +144,7 @@
 }
 
 .action[aria-pressed="true"] {
-  color: #ffd27a;
+  color: #ffd15c;
 }
 
 .yes,
@@ -140,7 +154,8 @@
 
 .yes {
   border-color: #7fc48b;
-  color: #7fc48b;
+  background: #7fc48b;
+  color: #0c1f10;
 }
 
 .no {
@@ -186,9 +201,12 @@
 .recent {
   display: flex;
   gap: var(--space-2);
-  padding: 0 var(--space-3) var(--space-3);
-  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  padding: 0 var(--space-3) var(--space-2);
   overflow-x: auto;
+}
+
+.recent:last-of-type {
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
 }
 
 .chip {
@@ -208,9 +226,9 @@
 }
 
 .chip[aria-pressed="true"] {
-  border-color: #f0954f;
-  background: #f0954f;
-  color: #1b1712;
+  border-color: #ffc21a;
+  background: #ffc21a;
+  color: #1a1400;
 }
 
 .chip kbd {
@@ -218,34 +236,25 @@
   opacity: 0.7;
 }
 
+/* Los números son atajos de teclado: en un móvil no dicen nada. */
+@media (pointer: coarse) {
+  .chip kbd {
+    display: none;
+  }
+}
+
 .link {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-accent);
+  color: var(--color-link);
   text-decoration: underline;
   cursor: pointer;
 }
 
 /* Cuadrícula (en bloque) */
-.gridPage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.gridHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.gridTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
+.gridPage > * + * {
+  margin-top: var(--space-1);
 }
 
 .gridHint {
@@ -281,8 +290,8 @@
 }
 
 .mode button[aria-pressed="true"] {
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
+  background: var(--color-text);
+  color: var(--color-bg);
 }
 
 .modeDark button[aria-pressed="true"] {

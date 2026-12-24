@@ -35,6 +35,12 @@ export function setGridSize(size: GridSize) {
   });
 }
 
+/** Un paso más grande (+1) o más pequeña (−1). */
+export function stepGridSize(delta: 1 | -1) {
+  const next = GRID_SIZES[GRID_SIZES.indexOf((current ??= read())) + delta];
+  if (next) setGridSize(next);
+}
+
 export function useGridSize(): GridSize {
   return useSyncExternalStore(
     (listener) => {

@@ -90,8 +90,9 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await page.getByRole("link", { name: "Subir" }).first().click();
   const files = await syntheticPhotos(page, [
     { name: "IMG-20230415-WA0001.jpg", seed: 1 },
-    { name: "IMG-20230416-WA0002.jpg", seed: 2 },
-    { name: "IMG-20230416-WA0003.jpg", seed: 3 },
+    // Verticales: las que más fácil se salen de su sitio
+    { name: "IMG-20230416-WA0002.jpg", seed: 2, height: 1280 },
+    { name: "IMG-20230416-WA0003.jpg", seed: 3, height: 1280 },
   ]);
   await page.getByLabel("Elegir fotos y vídeos").setInputFiles(files);
   await expect(page.getByText("3 subidas, 0 ya estaban, 0 errores")).toBeVisible({ timeout: 90_000 });
@@ -157,6 +158,9 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   // Revisar de una en una: etiqueta nueva con una sugerencia, y luego vale y no vale con el teclado
   await page.getByRole("button", { name: "Una a una" }).click();
   await expect(page.getByText("1 de 2")).toBeVisible();
+  // La foto, aunque sea vertical, no tapa los botones
+  for (const name of ["No vale", "Vale"])
+    await page.getByRole("button", { name, exact: true }).click({ trial: true });
   await page.getByRole("button", { name: "+ Etiqueta" }).click();
   await page.getByRole("dialog", { name: "Etiquetas" }).getByRole("button", { name: "+ Humor" }).click();
   await expect(page.getByText("Etiqueta «Humor» puesta")).toBeVisible();
@@ -174,7 +178,8 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await expect(page.getByText("2 elementos")).toBeVisible();
   const boxes = page.getByRole("button", { name: /^Seleccionar: / });
   await boxes.nth(0).click({ force: true });
-  await page.getByRole("button", { name: "Lugar…" }).click();
+  await page.getByRole("button", { name: "Más", exact: true }).click();
+  await page.getByRole("button", { name: "Poner el lugar" }).click();
   await page.getByLabel("Coordenadas").fill("37.3886, -5.9823");
   await expectAccessible(page);
   await page.getByRole("button", { name: "Guardar" }).click();
@@ -213,14 +218,14 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await boxes.nth(0).click({ force: true });
   await boxes.nth(1).click({ force: true });
   await expect(page.getByText("2 seleccionadas")).toBeVisible();
-  await page.getByRole("button", { name: "Etiquetas…" }).click();
+  await page.getByRole("button", { name: "Etiquetas", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Etiquetas de 2" })
     .getByRole("button", { name: "+ Personas" })
     .click();
   await expect(page.getByText("«Personas» puesta a 2")).toBeVisible();
   await page.getByRole("dialog", { name: "Etiquetas de 2" }).getByRole("button", { name: "Cerrar" }).click();
-  await page.getByRole("button", { name: "Álbum…" }).click();
+  await page.getByRole("button", { name: "Álbum", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Añadir 2 a un álbum" });
   await picker.getByLabel("Nuevo álbum").fill("Asturias 2025");
   await picker.getByRole("button", { name: "Crear y añadir" }).click();
@@ -318,7 +323,7 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   expect(zones.map((z) => z.count)).toEqual([1]);
   await page.goto(`/?zona=${zones[0]?.bounds.join(",") ?? ""}`);
   await expect(page.getByRole("button", { name: /^Foto del/ })).toHaveCount(1);
-  await expect(page.getByLabel("Solo la zona elegida en el mapa")).toBeChecked();
+  await expect(page.getByRole("button", { name: "Zona del mapa" })).toBeVisible();
 
   // Exportar todos los álbumes, solo con una etiqueta
   await page.goto("/exportar");

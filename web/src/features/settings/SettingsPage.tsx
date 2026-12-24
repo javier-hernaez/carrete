@@ -3,27 +3,30 @@ import { useEffect, useState, type SubmitEvent } from "react";
 
 import { api } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { useSession } from "../../app/session";
 import { applyTheme } from "../../app/theme";
 import { Button } from "../../design-system/components/Button";
-import { Alert, Card, PageTitle } from "../../design-system/components/Card";
+import { Alert, Card, FoldCard } from "../../design-system/components/Card";
 import { SelectField, TextField } from "../../design-system/components/Field";
 import { RecoveryCodes } from "../auth/RecoveryCodes";
 import { PasskeysCard } from "../passkeys/PasskeysCard";
 import { androidBridge } from "../upload/android";
 import styles from "../page.module.css";
+import { AutoBackupCard } from "./AutoBackupCard";
 
 export function SettingsPage() {
   return (
     <div className={styles.narrow}>
       <PageTitle>Ajustes</PageTitle>
+      <AutoBackupCard />
+      <AppLockCard />
       <ProfileCard />
+      <SessionsCard />
       <PasswordCard />
       <TwoFactorCard />
       <PasskeysCard />
       <AndroidCard />
-      <AppLockCard />
-      <SessionsCard />
       <LogoutCard />
     </div>
   );
@@ -86,7 +89,7 @@ function PasswordCard() {
     });
   };
   return (
-    <Card title="Contraseña">
+    <FoldCard title="Contraseña">
       <form className={styles.form} onSubmit={submit}>
         <TextField
           label="Contraseña actual"
@@ -116,7 +119,7 @@ function PasswordCard() {
           Cambiar contraseña
         </Button>
       </form>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -133,11 +136,15 @@ function TwoFactorCard() {
     }
   };
   return (
-    <Card title="Verificación en dos pasos">
+    <FoldCard
+      title="Verificación en dos pasos"
+      summary={me.has_totp ? "Activada" : "Desactivada"}
+      open={me.has_totp && me.recovery_codes_left <= 3}
+    >
       {me.has_totp ? (
-        <p>Activada. Te quedan {me.recovery_codes_left} códigos de recuperación.</p>
+        <p>Te quedan {me.recovery_codes_left} códigos de recuperación.</p>
       ) : (
-        <p>Desactivada.</p>
+        <p>Esta cuenta no pide un segundo código al entrar.</p>
       )}
       {me.has_totp && me.recovery_codes_left <= 3 && (
         <Alert tone="warning">Te quedan pocos códigos de recuperación: genera unos nuevos.</Alert>
@@ -150,7 +157,7 @@ function TwoFactorCard() {
           <Button onClick={() => void regenerate()}>Generar nuevos códigos de recuperación</Button>
         )
       )}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -179,6 +186,8 @@ function describeAgent(ua: string | null): string {
   return os ? `${browser} en ${os}` : browser;
 }
 
+const devices = (n: number) => (n === 1 ? "Solo este" : `${n} con la sesión abierta`);
+
 function SessionsCard() {
   const queryClient = useQueryClient();
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
@@ -187,7 +196,7 @@ function SessionsCard() {
   const revokeOthers = useMutation({ mutationFn: api.revokeOtherSessions, onSuccess: invalidate });
   const format = new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" });
   return (
-    <Card title="Sesiones y dispositivos">
+    <FoldCard title="Sesiones y dispositivos" summary={sessions.data && devices(sessions.data.length)}>
       <ul className={styles.list}>
         {sessions.data?.map((s) => (
           <li key={s.id} className={styles.row}>
@@ -207,7 +216,7 @@ function SessionsCard() {
       {(sessions.data?.length ?? 0) > 1 && (
         <Button onClick={() => revokeOthers.mutate()}>Cerrar todas las demás</Button>
       )}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -217,7 +226,9 @@ function LogoutCard() {
     mutationFn: api.logout,
     onSuccess: () => {
       queryClient.clear();
-      window.location.assign("/");
+      const bridge = androidBridge();
+      if (bridge?.signedOut) bridge.signedOut();
+      else window.location.assign("/");
     },
   });
   return (
@@ -230,9 +241,24 @@ function LogoutCard() {
 /** Distribución de la app sin tiendas: APK desde aquí y QR para configurarla. */
 function AndroidCard() {
   const app = useQuery({ queryKey: ["android"], queryFn: api.androidApp });
+  const bridge = androidBridge();
   if (!app.data?.available) return null;
+  // Dentro de la app no hace falta explicar cómo instalarla.
+  if (bridge?.update)
+    return (
+      <Card title="Versión de la app">
+        <p className={styles.muted}>
+          {(app.data.version_code ?? 0) > bridge.version()
+            ? `Hay una versión nueva (${app.data.version_name ?? "—"}).`
+            : `Tienes la última versión (${app.data.version_name ?? "—"}).`}
+        </p>
+        <Button onClick={() => bridge.update?.()}>
+          {(app.data.version_code ?? 0) > bridge.version() ? "Actualizar" : "Buscar actualización"}
+        </Button>
+      </Card>
+    );
   return (
-    <Card title="App para el móvil (Android)">
+    <FoldCard title="App para el móvil (Android)" summary="Copia automática y compartir desde el móvil">
       <p className={styles.muted}>
         Para subir desde WhatsApp o la galería con «Compartir», y para que las subidas sigan aunque apagues la
         pantalla. Versión {app.data.version_name ?? "—"}.
@@ -252,7 +278,7 @@ function AndroidCard() {
         width={200}
         height={200}
       />
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -278,7 +304,7 @@ function AppLockCard() {
         Las subidas siguen en segundo plano aunque esté bloqueada.
       </p>
       {bridge.lockAvailable?.() ? (
-        <label className={styles.row}>
+        <label className={styles.toggle}>
           <input
             type="checkbox"
             checked={enabled}

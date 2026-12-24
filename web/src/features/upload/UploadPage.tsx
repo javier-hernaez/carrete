@@ -1,13 +1,15 @@
 import { useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router";
 
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, PageTitle } from "../../design-system/components/Card";
+import { Alert } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { Icon } from "../../design-system/components/Icon";
 import { cx } from "../../design-system/cx";
 import { androidBridge, isMobileBrowser } from "./android";
+import { AppQueue } from "./AppQueue";
 import { filesFromDataTransfer, filesFromInput } from "./folders";
 import { uploadQueue, type QueueItem } from "./queue";
 import { FolderAlbums, Imports } from "./FolderAlbums";
@@ -31,6 +33,7 @@ export function UploadPage() {
   const folder = useRef<HTMLInputElement>(null);
   const bridge = androidBridge();
   const mobile = isMobileBrowser();
+  const phone = mobile || !!bridge;
 
   if (!space)
     return <EmptyState title="Primero crea un espacio">Ve a «Más → Espacio y miembros».</EmptyState>;
@@ -61,7 +64,7 @@ export function UploadPage() {
       {/* Soltar ficheros es un atajo de escritorio; los dos botones de dentro son el equivalente accesible. */}
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
-        className={cx(styles.drop, dragging && styles.dragging)}
+        className={cx(phone ? styles.pick : styles.drop, dragging && styles.dragging)}
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -69,49 +72,55 @@ export function UploadPage() {
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => void onDrop(e)}
       >
-        <Icon name="upload" size={40} />
-        {bridge || mobile ? (
-          <p className={styles.dropText}>Sube fotos y vídeos del móvil</p>
-        ) : (
-          <p className={styles.dropText}>Arrastra aquí fotos, vídeos o carpetas enteras</p>
+        {!phone && (
+          <>
+            <Icon name="upload" size={40} />
+            <p className={styles.dropText}>Arrastra aquí fotos, vídeos o carpetas enteras</p>
+          </>
         )}
-        <p>También un .zip exportado de WhatsApp o de Google Fotos (Takeout): se importa con sus fechas.</p>
         <div className={styles.buttons}>
           {bridge ? (
             <>
-              <Button variant="primary" onClick={() => bridge.pickPhotos(space.id)}>
+              <Button variant="primary" icon="photos" onClick={() => bridge.pickPhotos(space.id)}>
                 Elegir fotos
               </Button>
               {bridge.pickFolder && (
-                <Button variant="primary" onClick={() => bridge.pickFolder?.(space.id)}>
+                <Button icon="albums" onClick={() => bridge.pickFolder?.(space.id)}>
                   Elegir una carpeta
                 </Button>
               )}
-              <Button onClick={() => files.current?.click()}>Elegir ficheros o un .zip</Button>
-              <p className={styles.pickHint}>
-                {bridge.pickLimit
-                  ? `«Elegir fotos» admite hasta ${bridge.pickLimit()} de cada vez. `
-                  : "«Elegir fotos» tiene un máximo por vez. "}
-                {bridge.pickFolder
-                  ? "«Elegir una carpeta» sube todo lo que contiene, sin límite. Las dos siguen en segundo plano aunque apagues la pantalla."
-                  : "Actualiza la app (Ajustes → App para el móvil) para poder elegir carpetas enteras."}
-              </p>
+              <Button icon="export" onClick={() => files.current?.click()}>
+                Elegir ficheros o un .zip
+              </Button>
             </>
           ) : (
             <>
-              <Button variant="primary" onClick={() => files.current?.click()}>
+              <Button variant="primary" icon="photos" onClick={() => files.current?.click()}>
                 Elegir fotos y vídeos
               </Button>
-              {!mobile && <Button onClick={() => folder.current?.click()}>Elegir una carpeta</Button>}
-              {mobile && (
-                <p className={styles.pickHint}>
-                  Deja esta pantalla abierta hasta que termine. Para subir carpetas enteras o muchas fotos en
-                  segundo plano, usa la app de Android (Ajustes → App para el móvil).
-                </p>
+              {!mobile && (
+                <Button icon="albums" onClick={() => folder.current?.click()}>
+                  Elegir una carpeta
+                </Button>
               )}
             </>
           )}
         </div>
+        <p className={styles.pickHint}>
+          {bridge
+            ? `${
+                bridge.pickLimit
+                  ? `Hasta ${bridge.pickLimit()} fotos de cada vez; una carpeta, entera. `
+                  : "Las fotos sueltas tienen un máximo por vez. "
+              }${
+                bridge.pickFolder
+                  ? "Sigue en segundo plano aunque apagues la pantalla."
+                  : "Actualiza la app en Ajustes para poder elegir carpetas enteras."
+              }`
+            : mobile
+              ? "Deja esta pantalla abierta hasta que termine. Con la app de Android (Ajustes → App para el móvil) se suben en segundo plano."
+              : "También un .zip exportado de WhatsApp o de Google Fotos (Takeout): se importa con sus fechas."}
+        </p>
         <input
           ref={files}
           type="file"
@@ -137,6 +146,7 @@ export function UploadPage() {
         />
       </div>
 
+      <AppQueue />
       <Imports spaceId={space.id} />
       {total > 0 && (
         <section aria-label="Cola de subida" className={styles.queue}>

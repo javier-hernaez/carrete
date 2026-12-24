@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 
 import styles from "./Card.module.css";
+import { Icon } from "./Icon";
 
 export function Card({
   title,
@@ -29,6 +30,32 @@ export function Card({
   );
 }
 
+/** Tarjeta que empieza plegada: lo que se toca de vez en cuando no alarga la página. */
+export function FoldCard({
+  title,
+  summary,
+  open,
+  children,
+}: {
+  title: string;
+  summary?: ReactNode;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className={`${styles.card ?? ""} ${styles.fold ?? ""}`} open={open}>
+      <summary>
+        <span className={styles.foldText}>
+          <h2 className={styles.title}>{title}</h2>
+          {summary && <span className={styles.foldSummary}>{summary}</span>}
+        </span>
+        <Icon name="chevron" size={20} />
+      </summary>
+      <div className={styles.body}>{children}</div>
+    </details>
+  );
+}
+
 export function Alert({
   tone = "info",
   children,
@@ -42,15 +69,6 @@ export function Alert({
       role={tone === "danger" ? "alert" : "status"}
     >
       {children}
-    </div>
-  );
-}
-
-export function PageTitle({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className={styles.pageTitle}>
-      <h1 className={styles.h1}>{children}</h1>
-      {actions}
     </div>
   );
 }

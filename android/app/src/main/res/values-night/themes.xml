@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Con el móvil en oscuro. La WebView mira si el tema es claro u oscuro para decírselo a la web. -->
+<resources>
+    <style name="Theme.Carrete" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#FFD15C</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <style name="Theme.Carrete.Dialog" parent="android:Theme.Material.Dialog">
+        <item name="android:colorAccent">#FFD15C</item>
+        <item name="android:windowBackground">@drawable/dialog</item>
+    </style>
+</resources>

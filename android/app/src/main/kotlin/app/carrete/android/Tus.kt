@@ -30,7 +30,7 @@ class TusClient(private val server: String, private val token: String, private v
             .build()
         client.newCall(request).execute().use { response ->
             if (response.code == 409) throw DuplicateException()
-            if (response.code != 201) throw ApiException(response.code, problem(response.body?.string()), null)
+            if (response.code != 201) throw problem(response)
             val location = response.header("Location") ?: throw ApiException(500, "Sin Location", null)
             return if (location.startsWith("http")) location else server + location
         }
@@ -58,7 +58,7 @@ class TusClient(private val server: String, private val token: String, private v
             val body = ChunkBody(file, offset, size)
             val request = base(location).header("Upload-Offset", offset.toString()).patch(body).build()
             client.newCall(request).execute().use { response ->
-                if (response.code != 204) throw ApiException(response.code, problem(response.body?.string()), null)
+                if (response.code != 204) throw problem(response)
                 offset = response.header("Upload-Offset")?.toLongOrNull() ?: (offset + size)
                 if (offset >= length) last = Uploaded(response.header("Carrete-Asset-Id"), response.header("Carrete-Duplicate") == "1")
             }
@@ -67,10 +67,9 @@ class TusClient(private val server: String, private val token: String, private v
         return last ?: Uploaded(null, false)
     }
 
-    private fun problem(body: String?): String = try {
-        org.json.JSONObject(body ?: "").optString("detail", "Error en la subida")
-    } catch (e: Exception) {
-        "Error en la subida"
+    private fun problem(response: okhttp3.Response): ApiException {
+        val body = try { org.json.JSONObject(response.body?.string().orEmpty()) } catch (e: org.json.JSONException) { org.json.JSONObject() }
+        return ApiException(response.code, body.optString("detail", "Error en la subida"), body.optString("code").ifEmpty { null })
     }
 
     private inner class ChunkBody(private val file: Source, private val offset: Long, private val size: Long) : RequestBody() {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet } from "react-router";
 
 import { api } from "../api/client";
 import { Icon, type IconName } from "../design-system/components/Icon";
@@ -8,9 +8,10 @@ import { Logo } from "../design-system/components/Logo";
 import { cx } from "../design-system/cx";
 import { t, type MessageKey } from "../i18n";
 import styles from "./AppShell.module.css";
+import { androidBridge } from "../features/upload/android";
 import { UploadStatus } from "../features/upload/UploadStatus";
 import { Toaster } from "../features/toast/Toaster";
-import { useSession } from "./session";
+import { canEdit, useSession } from "./session";
 import { applyTheme } from "./theme";
 import { SidebarAlbums } from "./SidebarAlbums";
 import { Shortcuts } from "./Shortcuts";
@@ -31,8 +32,18 @@ const NAV: NavItem[] = [
   { to: "/mas", label: "nav.more", icon: "more" },
 ];
 
+/** Orden en la barra del móvil: «Subir» cae en el centro. En escritorio manda el de la lista. */
+const ORDER: Record<string, string> = {
+  "/": "first",
+  "/albumes": "second",
+  "/revisar": "fourth",
+  "/mapa": "fourth",
+  "/mas": "fifth",
+};
+
 /**
- * Armazón: cabecera, barra lateral en escritorio y barra inferior en móvil.
+ * Armazón: cabecera y barra lateral en escritorio; en el móvil, barra inferior con «Subir» en el centro (la
+ * de arriba la pone cada pantalla con PageTitle).
  * La sección Mapa solo aparece si el servidor tiene un proveedor de teselas configurado.
  */
 export function AppShell() {
@@ -49,17 +60,27 @@ export function AppShell() {
   const theme = me.preferences.theme as string | undefined;
   useEffect(() => {
     applyTheme(theme);
+    if (typeof matchMedia !== "function") return;
+    // El móvil puede cambiar solo a oscuro por la noche.
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme(theme);
+    system.addEventListener("change", onChange);
+    return () => system.removeEventListener("change", onChange);
   }, [theme]);
   const items = NAV.filter((item) => item.to !== "/mapa" || info.data?.map_enabled === true);
-  // El botón flotante de subir solo donde se ven fotos: en el resto tapaba botones y textos.
-  const { pathname } = useLocation();
-  const withFab = pathname === "/" || pathname.startsWith("/albumes");
+  // Quien solo mira no sube ni revisa: en la barra del móvil deja su sitio al mapa.
+  const editor = !space || canEdit(space);
+  const phoneOnly = (to: string) =>
+    to === "/mapa" ? editor && styles.desktopOnly : to === "/revisar" ? !editor && styles.desktopOnly : null;
 
   return (
     <div className={styles.shell}>
-      <a className="skip-link" href="#contenido">
-        {t("app.skipToContent")}
-      </a>
+      {/* Es para el teclado. En la app, Android le daba el foco al desbloquear y aparecía sin venir a cuento. */}
+      {!androidBridge() && (
+        <a className="skip-link" href="#contenido">
+          {t("app.skipToContent")}
+        </a>
+      )}
 
       <header className={styles.header}>
         <div className={styles.headerStart}>
@@ -77,7 +98,7 @@ export function AppShell() {
       <nav className={styles.nav} aria-label={t("nav.label")}>
         <ul className={styles.navList}>
           {items.map((item) => (
-            <li key={item.to}>
+            <li key={item.to} className={cx(styles[ORDER[item.to] ?? ""], phoneOnly(item.to))}>
               <NavLink
                 to={item.to}
                 end={item.to === "/"}
@@ -104,11 +125,21 @@ export function AppShell() {
               </NavLink>
             </li>
           ))}
+          {editor && (
+            <li className={cx(styles.upload)}>
+              <NavLink to="/subir" className={cx(styles.navLink)}>
+                <span className={styles.uploadIcon}>
+                  <Icon name="plus" />
+                </span>
+                <span className={styles.navText}>{t("action.upload")}</span>
+              </NavLink>
+            </li>
+          )}
         </ul>
         {space && <SidebarAlbums spaceId={space.id} />}
       </nav>
 
-      <main id="contenido" className={cx(styles.main, withFab && styles.mainWithFab)} tabIndex={-1}>
+      <main id="contenido" className={styles.main} tabIndex={-1}>
         <StatusBanner />
         <Outlet />
       </main>
@@ -116,11 +147,6 @@ export function AppShell() {
       <UploadStatus />
       <Shortcuts />
       <Toaster />
-      {withFab && (
-        <NavLink to="/subir" className={cx(styles.fab)} aria-label={t("action.upload")}>
-          <Icon name="upload" />
-        </NavLink>
-      )}
     </div>
   );
 }

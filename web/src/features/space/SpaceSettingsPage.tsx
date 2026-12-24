@@ -1,26 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, type Role } from "../../api/client";
+import { api, type Member, type Role } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { RoleHelp, RoleSummary } from "../../app/RoleHelp";
 import { ROLE_OPTIONS } from "../../app/roles";
 import { isOwner, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, Card, PageTitle } from "../../design-system/components/Card";
+import { Alert, Card, FoldCard } from "../../design-system/components/Card";
+import { Dialog } from "../../design-system/components/Dialog";
 import { SelectField, TextField } from "../../design-system/components/Field";
 import { CopyLink } from "../share/CopyLink";
 import styles from "../page.module.css";
 
 export function SpaceSettingsPage() {
   const { space } = useSession();
-  if (!space) return <NewSpaceCard />;
+  if (!space)
+    return (
+      <div className={styles.narrow}>
+        <PageTitle>Espacio y miembros</PageTitle>
+        <NewSpaceCard />
+      </div>
+    );
   return (
     <div className={styles.narrow}>
-      <PageTitle>Espacio «{space.name}»</PageTitle>
-      {isOwner(space) && <SpaceNameCard />}
+      <PageTitle sub={space.name}>Espacio y miembros</PageTitle>
       <MembersCard />
       {isOwner(space) && <InviteCard />}
+      {isOwner(space) && <SpaceNameCard />}
       <NewSpaceCard />
     </div>
   );
@@ -35,7 +43,7 @@ function SpaceNameCard() {
   });
   if (!space) return null;
   return (
-    <Card title="Nombre">
+    <FoldCard title="Nombre y archivo" summary="Cambiar el nombre o archivar el espacio">
       <form
         className={styles.inline}
         onSubmit={(e) => {
@@ -57,7 +65,7 @@ function SpaceNameCard() {
         {space.archived ? "Desarchivar espacio" : "Archivar espacio"}
       </Button>
       {update.isError && <Alert tone="danger">{errorMessage(update.error)}</Alert>}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -82,6 +90,7 @@ function MembersCard() {
       if (members.data?.find((m) => m.user_id === user)?.is_you) await refresh();
     },
   });
+  const [leaving, setLeaving] = useState<Member | null>(null);
   const owner = isOwner(space);
   const error = role.error ?? remove.error;
   return (
@@ -107,7 +116,7 @@ function MembersCard() {
               <span className={styles.muted}>{ROLE_OPTIONS.find((o) => o.value === m.role)?.label}</span>
             )}
             {(owner || m.is_you) && (
-              <Button variant="ghost" onClick={() => remove.mutate(m.user_id)}>
+              <Button variant="ghost" onClick={() => setLeaving(m)}>
                 {m.is_you ? "Salir" : "Quitar"}
               </Button>
             )}
@@ -115,6 +124,32 @@ function MembersCard() {
         ))}
       </ul>
       <RoleHelp />
+      {leaving && (
+        // Volver a entrar exige otra invitación: no puede depender de un toque sin querer.
+        <Dialog
+          title={leaving.is_you ? "Salir del espacio" : `Quitar a ${leaving.display_name}`}
+          onClose={() => setLeaving(null)}
+          light
+        >
+          <p>
+            {leaving.is_you
+              ? `Dejarás de ver «${space?.name ?? ""}». Para volver, alguien tendrá que invitarte.`
+              : `Dejará de ver «${space?.name ?? ""}». Lo que haya subido se queda.`}
+          </p>
+          <div className={styles.dialogButtons}>
+            <Button onClick={() => setLeaving(null)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                remove.mutate(leaving.user_id);
+                setLeaving(null);
+              }}
+            >
+              {leaving.is_you ? "Salir" : "Quitar"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </Card>
   );
 }
@@ -169,18 +204,18 @@ function InviteCard() {
 }
 
 function NewSpaceCard() {
-  const { setSpace, refresh } = useSession();
+  const { space, setSpace, refresh } = useSession();
   const [name, setName] = useState("");
   const create = useMutation({
     mutationFn: () => api.createSpace(name),
-    onSuccess: async (space) => {
+    onSuccess: async (created) => {
       setName("");
       await refresh();
-      setSpace(space.id);
+      setSpace(created.id);
     },
   });
   return (
-    <Card title="Nuevo espacio">
+    <FoldCard title="Nuevo espacio" summary="Para otro grupo, con sus propias fotos" open={!space}>
       <form
         className={styles.inline}
         onSubmit={(e) => {
@@ -201,6 +236,6 @@ function NewSpaceCard() {
         </Button>
       </form>
       {create.isError && <Alert tone="danger">{errorMessage(create.error)}</Alert>}
-    </Card>
+    </FoldCard>
   );
 }

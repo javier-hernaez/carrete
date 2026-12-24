@@ -5,7 +5,9 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type Album, type AssetItem, type Tag } from "../../api/client";
 import { errorMessage } from "../../app/errors";
 import { canEdit, useSession } from "../../app/session";
+import { useDarkBars } from "../../app/theme";
 import { EmptyState } from "../../design-system/components/EmptyState";
+import { Icon } from "../../design-system/components/Icon";
 import { t } from "../../i18n";
 import { readFilters, toApiParams } from "../photos/filters";
 import { formatDateTime, formatDuration, SOURCE_LABEL } from "../photos/format";
@@ -87,6 +89,7 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
     return current ? { ...current, ...overrides[current.id] } : undefined;
   }, [items, index, overrides]);
   const total = items.length;
+  useDarkBars(query.isPending || !!asset);
   const counts = useMemo(() => {
     const c = { kept: 0, discarded: 0 };
     for (const d of history) if (d.kind === "kept" || d.kind === "discarded") c[d.kind]++;
@@ -257,7 +260,7 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
     <div className={styles.review} role="region" aria-label="Revisar">
       <header className={styles.top}>
         <Link to="/" className={styles.close} aria-label="Salir de Revisar (Esc)">
-          ✕
+          <Icon name="close" />
         </Link>
         <div className={styles.progressText} aria-live="polite">
           {index + 1} de {total}
@@ -313,7 +316,8 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
           onClick={() => decide("discarded")}
           aria-keyshortcuts="ArrowLeft X"
         >
-          ✕<span>No vale</span>
+          <Icon name="close" />
+          <span>No vale</span>
         </button>
         <button
           type="button"
@@ -322,7 +326,8 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
           disabled={history.length === 0}
           aria-keyshortcuts="Z"
         >
-          ↶<span>Deshacer</span>
+          <Icon name="undo" />
+          <span>Deshacer</span>
         </button>
         <button
           type="button"
@@ -330,7 +335,8 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
           onClick={() => decide("skip")}
           aria-keyshortcuts="Space"
         >
-          ⤼<span>Saltar</span>
+          <Icon name="skip" />
+          <span>Saltar</span>
         </button>
         <button
           type="button"
@@ -339,10 +345,12 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
           onClick={() => decide("favorite")}
           aria-keyshortcuts="F"
         >
-          ★<span>Favorita</span>
+          <Icon name="star" />
+          <span>Favorita</span>
         </button>
         <button type="button" className={styles.action} onClick={() => setPicker(true)} aria-keyshortcuts="A">
-          ▤<span>Álbum</span>
+          <Icon name="albums" />
+          <span>Álbum</span>
         </button>
         <button
           type="button"
@@ -350,7 +358,8 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
           onClick={() => decide("kept")}
           aria-keyshortcuts="ArrowRight V"
         >
-          ✓<span>Vale</span>
+          <Icon name="check" />
+          <span>Vale</span>
         </button>
       </div>
       {albums.sorted.length > 0 && (

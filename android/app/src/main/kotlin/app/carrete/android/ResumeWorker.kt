@@ -25,6 +25,11 @@ class ResumeWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val settings = AppSettings(applicationContext)
         if (!settings.configured) return@withContext Result.success()
+        // La galería avisa de lo nuevo (BackupWorker), pero el aviso se puede perder: aquí se vuelve a mirar.
+        if (settings.backupSpace != null) {
+            AutoBackup(applicationContext).scan()
+            BackupWorker.arm(applicationContext)
+        }
         val pending = UploadWorker.queueStore(applicationContext).pending().size
         val states = WorkManager.getInstance(applicationContext).getWorkInfosForUniqueWork(UploadWorker.WORK).get().map { it.state }
         if (shouldKick(pending, states)) {

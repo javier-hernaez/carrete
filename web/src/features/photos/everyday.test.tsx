@@ -92,15 +92,85 @@ describe("tamaño de las miniaturas", () => {
     api();
     const user = userEvent.setup();
     renderAt("/");
-    await user.click(await screen.findByRole("button", { name: "Miniaturas más grandes" }));
+    await user.click(await screen.findByRole("button", { name: "Vista y fechas" }));
+    const sizes = screen.getByRole("group", { name: "Tamaño de las miniaturas" });
+    await user.click(within(sizes).getByRole("button", { name: "Grandes" }));
     expect(localStorage.getItem("carrete:miniaturas")).toBe("l");
-    expect(screen.getByRole("button", { name: "Miniaturas más grandes" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Miniaturas más pequeñas" }));
-    await user.click(screen.getByRole("button", { name: "Miniaturas más pequeñas" }));
-    expect(screen.getByRole("button", { name: "Miniaturas más pequeñas" })).toBeDisabled();
+    expect(within(sizes).getByRole("button", { name: "Grandes" })).toHaveAttribute("aria-pressed", "true");
     expect(columnsFor(390, "s")).toBeGreaterThan(columnsFor(390, "m"));
     expect(columnsFor(390, "l")).toBe(2);
     expect(columnsFor(1400, "l")).toBeLessThan(columnsFor(1400, "m"));
+  });
+
+  it("también se cambia pellizcando la cuadrícula", async () => {
+    api();
+    renderAt("/");
+    const thumb = (await screen.findAllByRole("button", { name: /^Foto del/ }))[0]!;
+    const fingers = (gap: number) => ({
+      touches: [
+        { clientX: 100, clientY: 100 },
+        { clientX: 100 + gap, clientY: 100 },
+      ],
+    });
+    fireEvent.touchStart(thumb, fingers(100));
+    fireEvent.touchMove(thumb, fingers(110));
+    expect(localStorage.getItem("carrete:miniaturas")).not.toBe("l");
+    fireEvent.touchMove(thumb, fingers(140));
+    expect(localStorage.getItem("carrete:miniaturas")).toBe("l");
+    fireEvent.touchMove(thumb, fingers(60));
+    expect(localStorage.getItem("carrete:miniaturas")).toBe("m");
+  });
+});
+
+describe("visor en el móvil", () => {
+  it("«atrás» cierra lo último que se ha abierto, y las barras del sistema acompañan al visor", async () => {
+    const setDark = vi.fn();
+    (window as unknown as { CarreteAndroid: unknown }).CarreteAndroid = { version: () => 3, setDark };
+    // Como la app: si la web lo atiende, no se cambia de página
+    const back = () => {
+      let handled = false;
+      act(() => {
+        handled = !window.dispatchEvent(new Event("carrete-atras", { cancelable: true }));
+      });
+      return handled;
+    };
+    try {
+      api();
+      const { viewer, unmount } = await open();
+      expect(setDark).toHaveBeenLastCalledWith(true);
+      const user = userEvent.setup();
+      await user.click(within(viewer).getByRole("button", { name: "Más" }));
+      expect(screen.getByRole("dialog", { name: "Más acciones" })).toBeInTheDocument();
+      expect(back()).toBe(true);
+      expect(screen.queryByRole("dialog", { name: "Más acciones" })).not.toBeInTheDocument();
+      expect(viewer).toBeInTheDocument();
+      expect(back()).toBe(false);
+      key("Escape");
+      await waitFor(() => expect(viewer).not.toBeInTheDocument());
+      expect(setDark).toHaveBeenLastCalledWith(false);
+      await user.click((await screen.findAllByRole("button", { name: /^Seleccionar: / }))[0]!);
+      expect(back()).toBe(true);
+      expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      delete (window as unknown as { CarreteAndroid?: unknown }).CarreteAndroid;
+    }
+  });
+
+  it("un toque deja solo la foto y otro devuelve los botones", async () => {
+    api();
+    const { viewer } = await open();
+    const stage = viewer.querySelector("img")!.parentElement!;
+    const tap = () => {
+      fireEvent.pointerDown(stage, { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 300 });
+      fireEvent.pointerUp(stage, { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 300 });
+      act(() => void vi.advanceTimersByTime(400));
+    };
+    vi.useFakeTimers();
+    tap();
+    expect(viewer).toHaveAttribute("data-bare");
+    tap();
+    expect(viewer).not.toHaveAttribute("data-bare");
   });
 });
 

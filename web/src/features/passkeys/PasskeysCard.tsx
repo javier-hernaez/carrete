@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { errorMessage, UserError } from "../../app/errors";
 import { useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, Card } from "../../design-system/components/Card";
+import { Alert, FoldCard } from "../../design-system/components/Card";
 import { TextField } from "../../design-system/components/Field";
 import styles from "../page.module.css";
 import { creationOptions, credentialToJson, passkeyError, passkeysSupported } from "./webauthn";
@@ -45,7 +45,16 @@ export function PasskeysCard() {
   });
   if (!passkeysSupported()) return null;
   return (
-    <Card title="Llaves de acceso">
+    <FoldCard
+      title="Llaves de acceso"
+      summary={
+        keys.data?.length
+          ? keys.data.length === 1
+            ? "Una guardada"
+            : `${keys.data.length} guardadas`
+          : "Entrar con la huella o la cara"
+      }
+    >
       <p className={styles.muted}>
         Entra con la huella, la cara o el PIN del dispositivo en lugar de la contraseña y el código. Tu
         contraseña y la verificación en dos pasos siguen valiendo.
@@ -94,6 +103,6 @@ export function PasskeysCard() {
           Añadir una llave de acceso
         </Button>
       </form>
-    </Card>
+    </FoldCard>
   );
 }

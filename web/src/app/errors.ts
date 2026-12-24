@@ -6,7 +6,9 @@ export class UserError extends Error {}
 
 export function errorMessage(error: unknown): string {
   if (error instanceof UserError) return error.message;
-  if (error instanceof ApiError) return error.detail ?? error.title;
+  // Un 502 del túnel o del proxy no trae explicación: antes salía un hueco en blanco.
+  if (error instanceof ApiError)
+    return error.detail || error.title || t(error.status >= 500 ? "error.server" : "error.generic");
   if (error instanceof NetworkError) return t("error.network");
   return t("error.generic");
 }

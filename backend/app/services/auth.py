@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -52,6 +52,7 @@ def issue_session(
     request: RequestInfo,
     kind: str = "web",
     device_name: str | None = None,
+    device_id: uuid.UUID | None = None,
 ) -> IssuedSession:
     token = crypto.new_token()
     lifetime = DEVICE_TIMEOUT if kind == "device" else ABSOLUTE_TIMEOUT
@@ -63,6 +64,7 @@ def issue_session(
         kind=kind,
         stage=stage,
         device_name=device_name,
+        device_id=device_id,
         ip=request.ip,
         user_agent=(request.user_agent or "")[:500] or None,
         expires_at=now() + lifetime,
@@ -100,19 +102,40 @@ def resolve_session(db: Session, token: str | None) -> tuple[AuthSession, User] 
     return session, user
 
 
+def root_id(session: AuthSession) -> uuid.UUID:
+    """La sesión que ve la persona en la lista: la del móvil, si esta es la que abrió su app."""
+    return session.device_id or session.id
+
+
 def revoke(db: Session, session: AuthSession) -> None:
-    session.revoked_at = now()
+    """Cierra la sesión y, si es la de un móvil, también la web que tiene abierta su app."""
+    db.execute(
+        update(AuthSession)
+        .where(
+            or_(AuthSession.id == session.id, AuthSession.device_id == session.id),
+            AuthSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now())
+    )
 
 
-def revoke_all(db: Session, user_id: uuid.UUID, *, except_id: uuid.UUID | None = None) -> int:
+def logout(db: Session, session: AuthSession) -> None:
+    """Salir desde la app desconecta el móvil entero: si no, volvería a entrar sola al abrirla."""
+    revoke(db, db.get(AuthSession, root_id(session)) or session)
+
+
+def revoke_all(db: Session, user_id: uuid.UUID, *, keep: AuthSession | None = None) -> int:
+    """Cierra todas menos ``keep`` (con su móvil, si es la de la app). Devuelve cuántas, sin contar dobles."""
     stmt = (
         update(AuthSession)
         .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now())
+        .returning(AuthSession.device_id)
     )
-    if except_id is not None:
-        stmt = stmt.where(AuthSession.id != except_id)
-    return int(db.execute(stmt).rowcount)  # type: ignore[attr-defined]
+    if keep is not None:
+        root = root_id(keep)
+        stmt = stmt.where(AuthSession.id != root, AuthSession.device_id.is_distinct_from(root))
+    return sum(1 for device_id in db.scalars(stmt) if device_id is None)
 
 
 def active_sessions(db: Session, user_id: uuid.UUID) -> list[AuthSession]:
@@ -126,6 +149,7 @@ def active_sessions(db: Session, user_id: uuid.UUID) -> list[AuthSession]:
                 AuthSession.expires_at > current,
                 AuthSession.stage == "full",
                 AuthSession.kind != "exchange",
+                AuthSession.device_id.is_(None),
             )
             .order_by(AuthSession.last_seen_at.desc())
         )
@@ -354,7 +378,7 @@ def change_password(
         _fail(db, username=user.username, user=user, request=request, why="change_password")
         raise Unauthorized("La contraseña actual no es correcta", code="invalid_credentials")
     set_password(user, new)
-    closed = revoke_all(db, user.id, except_id=session.id)
+    closed = revoke_all(db, user.id, keep=session)
     audit.record(
         db, "auth.password_changed", actor_id=user.id, request=request, detail={"sessions_closed": closed}
     )
@@ -369,7 +393,13 @@ EXCHANGE_TTL = timedelta(seconds=60)
 def issue_exchange_code(db: Session, device: AuthSession, user: User, request: RequestInfo) -> str:
     """Código de un solo uso (60 s) con el que la WebView de la app obtiene su propia sesión web."""
     issued = issue_session(
-        db, user, stage="full", request=request, kind="exchange", device_name=device.device_name
+        db,
+        user,
+        stage="full",
+        request=request,
+        kind="exchange",
+        device_name=device.device_name,
+        device_id=device.id,
     )
     issued.session.expires_at = now() + EXCHANGE_TTL
     return issued.token
@@ -380,6 +410,33 @@ def exchange_for_web_session(db: Session, code: str, request: RequestInfo) -> Is
     if resolved is None or resolved[0].kind != "exchange":
         return None
     exchange, user = resolved
-    revoke(db, exchange)
+    if exchange.device_id is None:  # sin móvil no se sabría qué sesiones reemplaza
+        return None
     name = f"{exchange.device_name} (app)" if exchange.device_name else "App Android"
-    return issue_session(db, user, stage="full", request=request, kind="web", device_name=name)
+    # Cada apertura de la app abre una sesión nueva: las anteriores (y el código) dejan de valer. Las de
+    # antes de guardar de qué móvil eran se reconocen por el nombre.
+    db.execute(
+        update(AuthSession)
+        .where(
+            AuthSession.user_id == user.id,
+            AuthSession.revoked_at.is_(None),
+            or_(
+                AuthSession.device_id == exchange.device_id,
+                and_(
+                    AuthSession.device_id.is_(None),
+                    AuthSession.kind == "web",
+                    AuthSession.device_name == name,
+                ),
+            ),
+        )
+        .values(revoked_at=now())
+    )
+    return issue_session(
+        db,
+        user,
+        stage="full",
+        request=request,
+        kind="web",
+        device_name=name,
+        device_id=exchange.device_id,
+    )
