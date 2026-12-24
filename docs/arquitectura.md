@@ -54,6 +54,7 @@ FastAPI ni del sistema de ficheros real.
 | `GET /readyz` | Base de datos accesible, esquema al día, carpeta de datos escribible. `503` si no |
 | `GET /metrics` | Métricas para Prometheus o similar. Solo con `CARRETE_METRICS_TOKEN`, que se pide como `Bearer` |
 | `GET /api/v1/info` | Nombre, versión y si el mapa está activo (público, sin datos) |
+| `/api/v1/public/albums/{token}` | Álbum compartido con un enlace, sin sesión ([ADR 0011](adr/0011-enlaces-publicos.md)) |
 | `/api/docs` | Documentación interactiva, solo con `CARRETE_ENVIRONMENT=development` |
 | `/assets/*` | Ficheros de la web con *hash*: caché de un año, inmutables |
 | resto | `index.html` de la web (sin caché), o el fichero de la raíz si existe |

@@ -4,6 +4,53 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — Compartir álbumes con quien no tiene cuenta
+
+- En un álbum, «Compartir…» crea un enlace público (solo el propietario del espacio): con caducidad (30
+  días si no se cambia), contraseña opcional y, si se quiere, descarga de los originales. Se ve cuántas
+  veces se ha abierto y se retira cuando haga falta. Quien lo abre ve las fotos y sus fechas, nunca
+  nombres de personas o ficheros, lugares ni el resto del espacio; los vídeos se sirven de una copia sin
+  metadatos. `CARRETE_PUBLIC_LINKS=false` los apaga todos. Ver el [ADR 0011](docs/adr/0011-enlaces-publicos.md).
+- Los enlaces (también los de invitación) se mandan con el menú de compartir del móvil, donde exista.
+
+### Añadido — Volver a ver las fotos
+
+- «Tal día como hoy»: encima de Fotos, lo de esa fecha en otros años, y si no hay nada, lo de esa semana.
+  Se puede ocultar hasta el día siguiente. Los días sin recuerdos sigue saliendo uno al azar.
+- Pase de fotos a pantalla completa desde el visor, un álbum o un enlace público. La pantalla del móvil no
+  se apaga.
+- Comentarios en las fotos, también de quien solo puede mirar, y descripción editable desde el visor.
+- Más → Estadísticas: fotos por año, por persona y por cámara, y lo que ocupan.
+
+### Añadido — Buscar y moverse
+
+- Buscador siempre a la vista en Fotos. Entiende varias palabras a la vez y sin tildes: descripción,
+  lugar, álbum, etiqueta, cámara, comentarios, año, mes y «vídeos» («playa cádiz agosto 2019»).
+- Tamaño de las miniaturas a elegir, recordado en cada dispositivo.
+- Atajos de teclado en el visor (favorita, vale, etiquetas, álbum, descargar…). «?» los enseña todos.
+
+### Añadido — Fiabilidad
+
+- Una subida cortada por la conexión se retoma sola al volver. Se ve cómo va desde cualquier pantalla, y
+  el navegador avisa antes de cerrar la pestaña a mitad.
+- Avisos de «Sin conexión» y de «Hay una versión nueva». Un fallo al pintar una pantalla enseña un mensaje
+  con salida, no una página en blanco.
+- Las fotos que no se pudieron procesar se reintentan desde el visor, y las tareas fallidas, desde
+  Administración → Estado (de una en una o todas), donde también se descartan.
+- Avisos nuevos en Administración: hay tareas fallidas, y la verificación semanal lleva más de 9 días sin
+  completarse.
+
+### Corregido
+
+- Una tarea que tumbaba al worker (por ejemplo, un fichero que agota la memoria) se repetía sin fin. Ahora
+  se da por fallida tras varios intentos y la cola sigue.
+- El worker parecía parado durante las tareas largas: ahora da señales también a mitad de una.
+- El registro de accesos incluía los *tokens* de los enlaces de invitación y de restablecer: ahora van
+  tapados.
+- Con el servidor reiniciándose, la web instalada podía guardar la página de error y seguir enseñándola.
+- El panel de información del visor tapaba parte de la foto y de los botones.
+- El historial de tareas terminadas crecía sin límite: se limpia a los 14 días.
+
 ### Añadido — Métricas y latido del worker
 
 - `GET /metrics` en formato Prometheus, con `CARRETE_METRICS_TOKEN` (sin él no existe): peticiones y

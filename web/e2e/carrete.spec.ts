@@ -282,8 +282,8 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await visor.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Descripción guardada")).toBeVisible();
   await visor.getByLabel("Escribe un comentario").fill("¡Qué bien lo pasamos!");
-  await visor.getByRole("button", { name: "Comentar" }).click();
-  await expect(visor.getByText("¡Qué bien lo pasamos!")).toBeVisible();
+  await visor.getByRole("button", { name: "Comentar", exact: true }).click();
+  await expect(visor.getByRole("listitem").filter({ hasText: "¡Qué bien lo pasamos!" })).toBeVisible();
   await expectAccessible(page);
   await page.goBack();
   await expect(visor).toBeHidden();

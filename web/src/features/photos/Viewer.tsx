@@ -96,6 +96,15 @@ export function Viewer({
     };
   }, []);
 
+  // Al empezar el pase se esconden los botones: el foco va al de pararlo, y al parar vuelve.
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (playing) stopRef.current?.focus();
+    else if (wasPlaying.current) closeRef.current?.focus();
+    wasPlaying.current = playing;
+  }, [playing]);
+
   const last = index >= items.length - 1;
   const advance = useCallback(() => {
     if (last) setPlaying(false);
@@ -232,6 +241,7 @@ export function Viewer({
       aria-label="Visor de fotos"
       data-fullscreen=""
       data-playing={playing ? "" : undefined}
+      data-info={info && !hideInfo && !playing ? "" : undefined}
     >
       <div className={styles.toolbar}>
         <button
@@ -285,9 +295,8 @@ export function Viewer({
             >
               ⓘ
               {!!asset.comments && (
-                <span className={styles.toolBadge} aria-hidden="true">
-                  {asset.comments}
-                </span>
+                // El número lo pone el CSS: el nombre del botón ya lo dice con palabras.
+                <span className={styles.toolBadge} data-count={asset.comments} aria-hidden="true" />
               )}
             </button>
           )}
@@ -368,7 +377,7 @@ export function Viewer({
       {actions && !playing && <div className={styles.actions}>{actions(asset)}</div>}
       {info && !hideInfo && !playing && <InfoPanel key={asset.id} asset={asset} />}
       {playing && (
-        <button type="button" className={styles.stop} onClick={() => setPlaying(false)}>
+        <button ref={stopRef} type="button" className={styles.stop} onClick={() => setPlaying(false)}>
           Parar el pase
         </button>
       )}

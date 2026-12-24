@@ -235,6 +235,31 @@ describe("información", () => {
     await waitFor(() => expect(within(panel).queryByText("Comentario c2")).not.toBeInTheDocument());
   });
 
+  it("no borra lo que se escribe mientras se envía el comentario anterior", async () => {
+    let finish: (value: Response) => void = () => undefined;
+    const spy = api({
+      [`/api/v1/assets/${id}`]: detail,
+    });
+    const answer = spy.getMockImplementation()!;
+    spy.mockImplementation((input, init) =>
+      init?.method === "POST" ? new Promise((resolve) => (finish = resolve)) : answer(input, init),
+    );
+    const user = userEvent.setup();
+    await open();
+    key("i");
+    const field = await screen.findByLabelText("Escribe un comentario");
+    await user.type(field, "Uno");
+    await user.click(screen.getByRole("button", { name: "Comentar" }));
+    await user.clear(field);
+    await user.type(field, "Dos");
+    await act(async () => {
+      finish(new Response(JSON.stringify(comment("c1", true)), { status: 201 }));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Comentar" })).toBeEnabled());
+    expect(field).toHaveValue("Dos");
+  });
+
   it("quien solo mira comenta, pero no edita ni borra lo de otros", async () => {
     api({
       "/api/v1/me": makeMe({ spaces: [{ id: SPACE_A, name: "Pareja", role: "viewer", archived: false }] }),

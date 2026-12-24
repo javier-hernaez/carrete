@@ -32,6 +32,16 @@ export const Thumb = memo(function Thumb({
   const placeholder = useMemo(() => thumbHashToPlaceholder(asset.thumbhash), [asset.thumbhash]);
   const [loaded, setLoaded] = useState(false);
   const ready = asset.processing_state === "ready";
+  const comments = asset.comments
+    ? `${asset.comments} ${asset.comments === 1 ? "comentario" : "comentarios"}`
+    : null;
+  const state =
+    asset.processing_state === "pending"
+      ? "Procesando…"
+      : asset.processing_state === "failed"
+        ? "No se pudo procesar"
+        : null;
+  const duration = asset.kind === "video" ? formatDuration(asset.duration_ms) : null;
 
   return (
     <div className={styles.thumbWrap} data-selected={selected ? "" : undefined} data-index={index}>
@@ -47,7 +57,8 @@ export const Thumb = memo(function Thumb({
           else onActivate({ shiftKey: e.shiftKey });
         }}
         draggable={false}
-        aria-label={label}
+        // Todo lo que se lee encima de la miniatura va también en su nombre.
+        aria-label={[label, state, duration, comments].filter(Boolean).join(", ")}
       >
         {ready && (
           <img
@@ -61,16 +72,15 @@ export const Thumb = memo(function Thumb({
             draggable={false}
           />
         )}
-        {asset.processing_state === "pending" && <span className={styles.badgeProcessing}>Procesando…</span>}
-        {asset.processing_state === "failed" && (
-          <span className={styles.badgeFailed}>No se pudo procesar</span>
+        {state && (
+          <span className={asset.processing_state === "failed" ? styles.badgeFailed : styles.badgeProcessing}>
+            {state}
+          </span>
         )}
-        {asset.kind === "video" && (
-          <span className={styles.badgeVideo}>▶ {formatDuration(asset.duration_ms)}</span>
-        )}
-        {!!asset.comments && (
+        {asset.kind === "video" && <span className={styles.badgeVideo}>▶ {duration}</span>}
+        {comments && (
           <span className={styles.badgeComments} aria-hidden="true">
-            {asset.comments} {asset.comments === 1 ? "comentario" : "comentarios"}
+            {comments}
           </span>
         )}
         {asset.is_favorite && (

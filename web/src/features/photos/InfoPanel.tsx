@@ -165,9 +165,10 @@ function Comments({ assetId, readOnly, owner }: { assetId: string; readOnly: boo
   };
   const onError = (e: unknown) => showToast(errorMessage(e), { tone: "danger" });
   const add = useMutation({
-    mutationFn: () => api.addComment(assetId, text),
-    onSuccess: () => {
-      setText("");
+    mutationFn: (body: string) => api.addComment(assetId, body),
+    onSuccess: (_, sent) => {
+      // Si mientras se enviaba se ha escrito otra cosa, no se borra.
+      setText((current) => (current === sent ? "" : current));
       changed();
     },
     onError,
@@ -207,7 +208,7 @@ function Comments({ assetId, readOnly, owner }: { assetId: string; readOnly: boo
           className={styles.block}
           onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim()) add.mutate();
+            if (text.trim()) add.mutate(text);
           }}
         >
           <textarea
