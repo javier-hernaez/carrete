@@ -367,9 +367,9 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   });
   expect(registered).toBe(true);
 
-  // App Android: se descarga con sesión
-  const android = (await (await page.request.get("/api/v1/app/android")).json()) as { available: boolean };
-  expect(android.available).toBe(true);
+  // App Android: se descarga con sesión la publicada en la carpeta de datos (la pone deploy/scripts/e2e.sh)
+  const android: unknown = await (await page.request.get("/api/v1/app/android")).json();
+  expect(android).toMatchObject({ available: true, version_name: "de-prueba" });
   const apk = await page.request.get("/api/v1/app/android/apk");
   expect(apk.headers()["content-type"]).toBe("application/vnd.android.package-archive");
 

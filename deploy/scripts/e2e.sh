@@ -32,6 +32,16 @@ cleanup() {
 [ "${KEEP:-0}" = "1" ] || trap cleanup EXIT INT TERM
 compose up -d --no-build --pull never
 for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:8011/readyz >/dev/null 2>&1 && break; sleep 2; done
+# App Android de mentira, donde la deja «make app-publish»: la prueba no depende de si la imagen lleva una
+# firmada (en el CI, sin la clave, no la lleva). Es un ZIP vacío con la marca de firma delante del índice.
+compose exec -T app python - <<'PY'
+import json, pathlib, struct
+folder = pathlib.Path("/data/app-android")
+folder.mkdir(parents=True, exist_ok=True)
+body = b"PK\x03\x04de prueba" + b"APK Sig Block 42"
+(folder / "carrete.apk").write_bytes(body + b"PK\x05\x06" + struct.pack("<4H2IH", 0, 0, 0, 0, 0, len(body), 0))
+(folder / "carrete-apk.json").write_text(json.dumps({"version_code": 1, "version_name": "de-prueba"}))
+PY
 docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
   -e E2E_BASE_URL=http://127.0.0.1:8011 -e E2E_SETUP_TOKEN="$TOKEN" \
   -v "$PWD/../web:/web" -w /web mcr.microsoft.com/playwright:v1.65.1-noble npx playwright test "$@"
