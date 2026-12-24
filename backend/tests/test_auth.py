@@ -96,13 +96,15 @@ def test_login_with_totp_and_recovery_code(client: TestClient, engine: Engine) -
     assert step.json() == {"stage": "totp"}
     assert client.get("/api/v1/spaces").json()["code"] == "totp_required"
     assert admin.post("/api/v1/auth/totp", json={"code": "123456"}).status_code == 401
-    ok = admin.post("/api/v1/auth/totp", json={"code": totp_code(admin.totp_secret or "", engine, "javier")})
+    used = totp_code(admin.totp_secret or "", engine, "javier")
+    ok = admin.post("/api/v1/auth/totp", json={"code": used})
     assert ok.json() == {"stage": "full"}
 
-    # Un código TOTP ya usado no vale otra vez
+    # Un código TOTP ya usado no vale otra vez. Se reenvía el mismo: calcularlo de nuevo con la hora
+    # daría otro, válido, si entre medias cambia el tramo de 30 segundos.
     admin.post("/api/v1/auth/logout")
     admin.post("/api/v1/auth/login", json={"username": "javier", "password": PASSWORD})
-    reused = admin.post("/api/v1/auth/totp", json={"code": pyotp.TOTP(admin.totp_secret or "").now()})
+    reused = admin.post("/api/v1/auth/totp", json={"code": used})
     assert reused.status_code == 401
 
     # Código de recuperación: vale una sola vez
