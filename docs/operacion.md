@@ -168,9 +168,12 @@ persona (por defecto, al propietario del espacio). Lo que ya estaba no se duplic
 
 ```sh
 CARRETE_PUBLIC_URL=https://carrete.tu-dominio.com android/build.sh
-cp android/build/carrete.apk android/build/carrete-apk.json deploy/apk/
-make image && cd deploy && docker compose up -d
+make app-publish
 ```
+
+`make app-publish` deja el APK firmado en `CARRETE_ROOT/datos/app-android/`, sin reiniciar nada. Desde ese
+momento la app instalada avisa de que hay versión nueva y la instala ella misma. Carrete solo ofrece un APK
+**firmado**: uno sin firma no se puede instalar, así que ni se enseña.
 
 La primera vez crea la **clave de firma** `android/keystore.jks` y su contraseña en
 `android/.keystore-password`. **Guarda las dos con tus copias de seguridad y en el gestor de
@@ -187,6 +190,16 @@ clave. Para que el CI firme igual, súbelas a GitHub (Settings → Secrets → A
 3. Apagar la pantalla a mitad de la subida; esperar a la notificación «Subida terminada».
 4. Comprobar en la web que están las 50, una sola vez, con su fecha. Repetir el paso 2: «ya estaban».
 5. Con «solo con wifi» (por defecto, para vídeos), compartir un vídeo con datos móviles: debe esperar.
+6. En Ajustes → Copia automática, elegir la cámara y activarla. Hacer una foto con la app cerrada: debe
+   aparecer sola en el espacio elegido.
+
+**Copia automática.** Pide permiso para ver toda la galería, solo al activarla. Por defecto sube lo nuevo, no
+lo que ya había, y solo con wifi. Lo que se sube lo ven todos los miembros del espacio elegido. Los originales
+del móvil no se tocan. Algunos fabricantes matan las apps en segundo plano: si se retrasa, quita a Carrete el
+ahorro de batería en los ajustes del móvil; en cualquier caso, se pone al día al abrir la app.
+
+**Móvil perdido o robado**: Ajustes → Sesiones y dispositivos → «Cerrar» en ese móvil. Se cierra también lo que
+tuviera abierto dentro de la app.
 
 ## Mapa y lugares
 
@@ -199,7 +212,7 @@ clave. Para que el CI firme igual, súbelas a GitHub (Settings → Secrets → A
 - El lugar se calcula al procesar cada foto. Las que ya estaban antes de tener mapa lo reciben solas:
   el worker rellena 5 000 por hora.
 - Las fotos de WhatsApp no traen ubicación, y Android la quita al compartir salvo con la app de Carrete
-  (permiso `ACCESS_MEDIA_LOCATION`). Se pone a mano con «Lugar…» en la selección.
+  (permiso `ACCESS_MEDIA_LOCATION`). Se pone a mano con «Más → Poner el lugar» en la selección.
 
 ## Llaves de acceso
 

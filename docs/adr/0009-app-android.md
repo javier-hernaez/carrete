@@ -26,10 +26,11 @@ para «Compartir», el selector del sistema, la cola de subida en segundo plano 
   propia cookie canjeando un código de un solo uso (60 s) en `/api/v1/auth/device/web`. La contraseña
   no se guarda nunca. El inicio de sesión de la app es la única ruta exenta de la defensa CSRF: no
   establece cookies.
-- **Puente JavaScript mínimo** (`CarreteAndroid.pickPhotos`), que comprueba el origen en cada llamada.
+- **Puente JavaScript** (`CarreteAndroid`), que comprueba el origen en cada llamada. La web pide y la app
+  decide: activar la copia automática o el bloqueo exige que la persona lo confirme en una pantalla de Android.
 - **Pruebas en la JVM** con JUnit y MockWebServer (cola, cliente tus con corte y reanudación, URL del
-  servidor), en lugar de Robolectric: cubren la lógica que importa sin descargar Android entero para las
-  pruebas. Lo que depende del sistema (Compartir, notificaciones, pantalla apagada) se prueba a mano.
+  servidor). Robolectric solo para comprobar que las pantallas se abren (`ScreensTest`): un fallo al
+  construirlas compila y pasa el lint, pero cierra la app al arrancar. Lo que depende del sistema (Compartir, notificaciones, pantalla apagada) se prueba a mano.
 - **Bloqueo con huella o PIN** (opcional, en Ajustes de la web dentro de la app): se usa el bloqueo
   del propio móvil con `BiometricPrompt` del sistema (huella o cara y, si no, su PIN, patrón o
   contraseña; en Android 9, la pantalla de confirmación del sistema), sin un PIN propio que guardar ni
@@ -39,6 +40,17 @@ para «Compartir», el selector del sistema, la cola de subida en segundo plano 
   pantalla se quita solo. No cubre «Compartir», que solo añade fotos y no enseña ninguna.
 - **QR**: la web muestra un QR con `carrete:https://…`; la cámara del móvil lo abre en la app, que se
   registra para ese esquema. Así no hace falta incluir un lector de códigos.
+
+## Ampliación (2026-12-24)
+
+- **Copia automática**: un trabajo de WorkManager se despierta cuando cambia la galería (y cada cuarto de hora, por
+  si acaso) y mete en la cola de siempre lo nuevo de las carpetas elegidas. Un registro en el móvil recuerda lo
+  ya subido. Exige el permiso de toda la galería, que se pide solo al activarla.
+- **La sesión web va unida a la del móvil**: revocar el móvil o cambiar la contraseña cierra también lo que tenga
+  abierto la WebView. Si a la web le caduca la sesión, no enseña su propia entrada: pide a la app que conecte.
+- **Actualización sin tienda**: la app mira la versión publicada en el servidor, descarga el APK y abre el
+  instalador de Android, que comprueba que la firma sea la misma. El servidor no ofrece un APK sin firmar.
+- **«Atrás»** pregunta antes a la web (`carrete-atras`), que cierra lo que tenga abierto encima.
 
 ## Pendiente
 
