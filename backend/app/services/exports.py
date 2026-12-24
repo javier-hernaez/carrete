@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.db.models import Album, AlbumAsset, Asset, AssetTag, Blob, Export, Tag, User
+from app.db.models import Album, AlbumAsset, Asset, AssetComment, AssetTag, Blob, Export, Tag, User
 from app.jobs import queue
 from app.services import audit, spaces
 from app.services.audit import RequestInfo
@@ -194,6 +194,20 @@ def _manifest_rows(
     from app.services.tags import tag_names_by_asset
 
     tag_names = tag_names_by_asset(db, export.space_id)
+    comments: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for comment in db.scalars(
+        select(AssetComment)
+        .join(Asset, Asset.id == AssetComment.asset_id)
+        .where(Asset.space_id == export.space_id)
+        .order_by(AssetComment.id)
+    ):
+        comments.setdefault(comment.asset_id, []).append(
+            {
+                "author": names.get(comment.user_id) if comment.user_id else None,
+                "at": comment.created_at.isoformat(),
+                "text": comment.body,
+            }
+        )
     rows = []
     for asset, blob in items:
         rows.append(
@@ -211,6 +225,7 @@ def _manifest_rows(
                 "albums": sorted(album_names.get(asset.id, [])),
                 "tags": tag_names.get(asset.id, []),
                 "description": asset.description,
+                "comments": comments.get(asset.id, []),
                 "lat": asset.lat,
                 "lon": asset.lon,
                 "uploaded_by": names.get(asset.uploaded_by) if asset.uploaded_by else None,
@@ -237,6 +252,7 @@ def _manifests(rows: list[dict[str, Any]], meta: dict[str, Any]) -> tuple[bytes,
         "albums",
         "tags",
         "description",
+        "comments",
         "lat",
         "lon",
         "uploaded_by",
@@ -251,6 +267,7 @@ def _manifests(rows: list[dict[str, Any]], meta: dict[str, Any]) -> tuple[bytes,
                 "paths": " | ".join(row["paths"]),
                 "albums": " | ".join(row["albums"]),
                 "tags": " | ".join(row["tags"]),
+                "comments": " | ".join(f"{c['author'] or '?'}: {c['text']}" for c in row["comments"]),
             }
         )
     return as_json, ("﻿" + out.getvalue()).encode()  # BOM: Excel lo abre bien con tildes

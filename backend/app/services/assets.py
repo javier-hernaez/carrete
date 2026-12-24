@@ -17,7 +17,7 @@ from app.ids import uuid7
 from app.jobs import queue
 from app.media import dates
 from app.media.sniff import FileType
-from app.services.errors import Invalid, NotFound
+from app.services.errors import Conflict, Invalid, NotFound
 
 AnySelect = Select[*tuple[Any, ...]]
 
@@ -179,29 +179,10 @@ def apply_filters(stmt: AnySelect, space_id: uuid.UUID, f: Filters) -> AnySelect
         cond = Asset.taken_at_source.in_(DOUBTFUL_SOURCES)
         stmt = stmt.where(cond if f.doubtful else ~cond)
     if f.query:
-        # Búsqueda: nombre de fichero, descripción, lugar, álbum y etiqueta.
-        from app.db.models import Album, AlbumAsset, AssetTag, Tag
+        from app.services import search
 
-        like = f"%{f.query.replace('%', '').replace('_', '')}%"
-        in_album = Asset.id.in_(
-            select(AlbumAsset.asset_id)
-            .join(Album, Album.id == AlbumAsset.album_id)
-            .where(Album.space_id == space_id, Album.name.ilike(like))
-        )
-        stmt = stmt.where(
-            or_(
-                Asset.original_filename.ilike(like),
-                Asset.description.ilike(like),
-                Asset.place_name.ilike(like),
-                Asset.place_region.ilike(like),
-                in_album,
-                Asset.id.in_(
-                    select(AssetTag.asset_id)
-                    .join(Tag, Tag.id == AssetTag.tag_id)
-                    .where(Tag.space_id == space_id, Tag.name.ilike(like))
-                ),
-            )
-        )
+        for word in search.words(f.query):
+            stmt = stmt.where(search.condition(space_id, word))
     if f.located is not None:
         stmt = stmt.where(Asset.lat.is_not(None) if f.located else Asset.lat.is_(None))
     if f.bounds is not None:
@@ -299,6 +280,16 @@ def cursor_for_date(db: Session, space_id: uuid.UUID, f: Filters, before: date) 
         .limit(1)
     )
     return encode_cursor(first) if first is not None else None
+
+
+def reprocess(db: Session, asset: Asset) -> None:
+    """Vuelve a encargar el procesado de un elemento que falló. El original nunca se ha tocado."""
+    if asset.processing_state != "failed":
+        raise Conflict("Esa foto no tiene ningún fallo que reintentar", code="not_failed")
+    asset.processing_state = "pending"
+    asset.processing_error = None
+    queue.discard_failed(db, "process_asset", "asset_id", asset.id)
+    queue.enqueue(db, "process_asset", {"asset_id": str(asset.id)}, priority=50)
 
 
 def mark_processing_failed(db: Session, asset_id: uuid.UUID, error: str) -> None:

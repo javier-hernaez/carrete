@@ -15,15 +15,18 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import Job
+
+CRASH_MARGIN = 2
 
 Handler = Callable[[Session, dict[str, Any]], None]
 
 _handlers: dict[str, Handler] = {}
 _failure_hooks: dict[str, Callable[[Session, dict[str, Any], str], None]] = {}
+_retry_hooks: dict[str, Callable[[Session, dict[str, Any]], bool]] = {}
 
 
 def handler(kind: str) -> Callable[[Handler], Handler]:
@@ -56,6 +59,19 @@ def on_final_failure(
 
 def get_failure_hook(kind: str) -> Callable[[Session, dict[str, Any], str], None] | None:
     return _failure_hooks.get(kind)
+
+
+def before_retry(
+    kind: str,
+) -> Callable[[Callable[[Session, dict[str, Any]], bool]], Callable[[Session, dict[str, Any]], bool]]:
+    """Registra cómo dejar listo lo que falló antes de reintentarlo a mano. Si devuelve ``False``, ya no
+    tiene sentido repetirla (p. ej. la foto se eliminó) y la tarea se descarta."""
+
+    def register(fn: Callable[[Session, dict[str, Any]], bool]) -> Callable[[Session, dict[str, Any]], bool]:
+        _retry_hooks[kind] = fn
+        return fn
+
+    return register
 
 
 def get_handler(kind: str) -> Handler | None:
@@ -147,13 +163,66 @@ def mark_failed(session: Session, job: ClaimedJob, error: str) -> str:
 
 
 def requeue_stale(session: Session, older_than: timedelta) -> int:
-    """Devuelve a la cola las tareas «en curso» abandonadas (el proceso que las tomó murió)."""
-    result = session.execute(
-        update(Job)
+    """Devuelve a la cola las tareas «en curso» abandonadas (el proceso que las tomó murió).
+
+    Un reinicio a mitad de tarea no es culpa suya, así que tiene ``CRASH_MARGIN`` intentos de más. Pero
+    una que tumba al worker cada vez (p. ej. por memoria) acaba en ``failed``: si no, lo tumbaría una y
+    otra vez y las demás no avanzarían nunca.
+    """
+    stale = session.scalars(
+        select(Job)
         .where(Job.state == "running", Job.locked_at < func.now() - older_than)
-        .values(state="queued", locked_at=None, locked_by=None, last_error="Abandonada: se reintenta")
-    )
+        .with_for_update(skip_locked=True)
+    ).all()
+    for job in stale:
+        job.locked_at = None
+        job.locked_by = None
+        if job.attempts < job.max_attempts + CRASH_MARGIN:
+            job.state = "queued"
+            job.last_error = "Abandonada: se reintenta"
+            continue
+        job.state = "failed"
+        job.finished_at = func.now()  # type: ignore[assignment]
+        job.last_error = "El proceso murió cada vez que lo intentó (¿falta de memoria?)"
+        hook = get_failure_hook(job.kind)
+        if hook is not None:
+            hook(session, job.payload, job.last_error)
     session.commit()
+    return len(stale)
+
+
+def retry_failed(session: Session, job_id: uuid.UUID | None = None) -> int:
+    """Vuelve a poner en cola las tareas fallidas (una o todas), con sus intentos a cero."""
+    query = select(Job).where(Job.state == "failed").with_for_update(skip_locked=True)
+    if job_id is not None:
+        query = query.where(Job.id == job_id)
+    count = 0
+    for job in session.scalars(query).all():
+        hook = _retry_hooks.get(job.kind)
+        if hook is not None and not hook(session, job.payload):
+            session.delete(job)
+            continue
+        job.state = "queued"
+        job.attempts = 0
+        job.run_after = func.now()  # type: ignore[assignment]
+        job.finished_at = None
+        count += 1
+    session.flush()
+    return count
+
+
+def discard_failed(session: Session, kind: str, key: str, value: object) -> None:
+    """Olvida los fallos de algo que se va a volver a encargar."""
+    session.execute(
+        delete(Job).where(Job.kind == kind, Job.state == "failed", Job.payload[key].astext == str(value))
+    )
+
+
+def purge_done(session: Session, older_than: timedelta) -> int:
+    """Borra las tareas terminadas con éxito hace tiempo. Las fallidas no se borran solas nunca."""
+    result = session.execute(
+        delete(Job).where(Job.state == "done", Job.finished_at < func.now() - older_than)
+    )
     return int(result.rowcount)  # type: ignore[attr-defined]
 
 

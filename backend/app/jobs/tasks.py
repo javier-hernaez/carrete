@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.jobs.queue import handler, on_final_failure
+from app.jobs.queue import before_retry, handler, on_final_failure
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,55 @@ def process_asset_failed(session: Session, payload: dict[str, Any], error: str) 
     from app.services.assets import mark_processing_failed
 
     mark_processing_failed(session, uuid.UUID(payload["asset_id"]), error)
+
+
+@before_retry("process_asset")
+def process_asset_retry(session: Session, payload: dict[str, Any]) -> bool:
+    import uuid
+
+    from app.db.models import Asset
+
+    asset = session.get(Asset, uuid.UUID(payload["asset_id"]))
+    if asset is None:
+        return False
+    if asset.processing_state == "failed":
+        asset.processing_state = "pending"
+        asset.processing_error = None
+    return True
+
+
+@handler("public_video")
+def public_video(session: Session, payload: dict[str, Any]) -> None:
+    """Copia sin metadatos de un vídeo de un álbum con enlace público."""
+    import uuid
+
+    from app.db.models import Asset, Blob
+    from app.media.process import strip_video
+    from app.services.shares import public_video as target
+    from app.storage.files import Storage
+
+    storage = _storage()
+    assert isinstance(storage, Storage)
+    asset = session.get(Asset, uuid.UUID(payload["asset_id"]))
+    blob = session.get(Blob, asset.blob_id) if asset is not None else None
+    if asset is None or blob is None:
+        return
+    source = (
+        storage.derivative_dir(blob.sha256) / "video.mp4"
+        if asset.has_preview_video
+        else storage.original_path(blob.sha256, blob.ext)
+    )
+    strip_video(source, target(storage, asset, blob))
+
+
+@handler("purge_jobs")
+def purge_jobs(session: Session, payload: dict[str, Any]) -> None:
+    """Limpia el historial de tareas terminadas: sin esto la tabla crece para siempre."""
+    from datetime import timedelta
+
+    from app.jobs.queue import purge_done
+
+    purge_done(session, timedelta(days=14))
 
 
 def _storage() -> object:
@@ -103,6 +152,21 @@ def build_export_failed(session: Session, payload: dict[str, Any], error: str) -
     if export is not None and export.state != "ready":
         export.state = "failed"
         export.error = error[:1000]
+
+
+@before_retry("build_export")
+def build_export_retry(session: Session, payload: dict[str, Any]) -> bool:
+    import uuid
+
+    from app.db.models import Export
+
+    export = session.get(Export, uuid.UUID(payload["export_id"]))
+    if export is None or export.state != "failed":
+        return False
+    export.state = "queued"
+    export.error = None
+    export.finished_at = None
+    return True
 
 
 @handler("expire_exports")
@@ -171,3 +235,37 @@ def import_zip(session: Session, payload: dict[str, Any]) -> None:
         settings.max_upload_bytes,
         settings.min_free_bytes,
     )
+
+
+@on_final_failure("import_zip")
+def import_zip_failed(session: Session, payload: dict[str, Any], error: str) -> None:
+    """Sin esto, una importación cortada por un error inesperado se quedaría «en curso» para siempre."""
+    import uuid
+    from datetime import UTC, datetime
+
+    from app.db.models import Import
+
+    record = session.get(Import, uuid.UUID(payload["import_id"]))
+    if record is not None and record.state != "done":
+        record.state = "failed"
+        record.error = error[:500]
+        record.finished_at = datetime.now(UTC)
+
+
+@before_retry("import_zip")
+def import_zip_retry(session: Session, payload: dict[str, Any]) -> bool:
+    """Solo si el ZIP sigue en disco; si no, hay que volver a subirlo."""
+    import uuid
+
+    from app.db.models import Import
+    from app.storage.files import Storage
+
+    storage = _storage()
+    assert isinstance(storage, Storage)
+    record = session.get(Import, uuid.UUID(payload["import_id"]))
+    if record is None or not (storage.uploads / f"import-{record.id}.zip").is_file():
+        return False
+    record.state = "queued"
+    record.error = None
+    record.finished_at = None
+    return True

@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from app.api.deps import DB, FullAuth, ReqInfo
-from app.services import albums, spaces
+from app.services import albums, shares, spaces
 
 router = APIRouter(prefix="/api/v1", tags=["álbumes"])
 
@@ -24,6 +24,7 @@ class AlbumOut(BaseModel):
     sort_mode: Literal["date", "manual"]
     first: datetime | None
     last: datetime | None
+    shared: bool  # tiene algún enlace público en vigor
 
 
 class AlbumIn(BaseModel):
@@ -45,7 +46,7 @@ class ReorderIn(BaseModel):
     before_id: uuid.UUID | None = None
 
 
-def _out(summary: albums.AlbumSummary) -> AlbumOut:
+def _out(summary: albums.AlbumSummary, shared: set[uuid.UUID]) -> AlbumOut:
     a = summary.album
     return AlbumOut(
         id=a.id,
@@ -56,13 +57,15 @@ def _out(summary: albums.AlbumSummary) -> AlbumOut:
         sort_mode=a.sort_mode,  # type: ignore[arg-type]
         first=summary.first,
         last=summary.last,
+        shared=a.id in shared,
     )
 
 
 @router.get("/spaces/{space_id}/albums", response_model=list[AlbumOut])
 def list_albums(space_id: uuid.UUID, current: FullAuth, db: DB) -> list[AlbumOut]:
     spaces.access(db, current.user, space_id)
-    return [_out(s) for s in albums.list_albums(db, space_id)]
+    shared = shares.shared_albums(db, space_id)
+    return [_out(s, shared) for s in albums.list_albums(db, space_id)]
 
 
 @router.post("/spaces/{space_id}/albums", response_model=AlbumOut, status_code=201)
@@ -72,14 +75,15 @@ def create_album(space_id: uuid.UUID, body: AlbumIn, current: FullAuth, db: DB, 
     if body.asset_ids:
         albums.add_assets(db, album, body.asset_ids, current.user.id)
     db.commit()
-    return next(_out(s) for s in albums.list_albums(db, space_id) if s.album.id == album.id)
+    return next(_out(s, set()) for s in albums.list_albums(db, space_id) if s.album.id == album.id)
 
 
 @router.get("/spaces/{space_id}/albums/{album_id}", response_model=AlbumOut)
 def get_album(space_id: uuid.UUID, album_id: uuid.UUID, current: FullAuth, db: DB) -> AlbumOut:
     spaces.access(db, current.user, space_id)
     albums.get(db, space_id, album_id)
-    return next(_out(s) for s in albums.list_albums(db, space_id) if s.album.id == album_id)
+    shared = shares.shared_albums(db, space_id)
+    return next(_out(s, shared) for s in albums.list_albums(db, space_id) if s.album.id == album_id)
 
 
 @router.patch("/spaces/{space_id}/albums/{album_id}", response_model=AlbumOut)

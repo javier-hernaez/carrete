@@ -17,6 +17,7 @@ PERIODIC: dict[str, timedelta] = {
     "expire_exports": timedelta(hours=6),
     "build_library": timedelta(hours=24),
     "backfill_places": timedelta(hours=1),
+    "purge_jobs": timedelta(hours=24),
 }
 
 

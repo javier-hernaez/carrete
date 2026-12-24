@@ -295,6 +295,20 @@ def make_video_derivatives(source: Path, out_dir: Path, info: VideoInfo) -> tupl
     return thash, dhash, True
 
 
+def strip_video(source: Path, target: Path) -> None:
+    """Copia el vídeo sin recodificar y sin metadatos (coordenadas, móvil, títulos)."""
+    if not source.is_file():
+        raise MediaError("No se encuentra el vídeo en disco")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f"{target.stem}.tmp{target.suffix}")
+    args = [_tool("ffmpeg"), "-v", "error", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?"]
+    args += ["-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+    if target.suffix == ".mp4":
+        args += ["-movflags", "+faststart"]
+    _run([*args, "-y", str(tmp)], timeout=TRANSCODE_TIMEOUT)
+    tmp.replace(target)
+
+
 # --- Tarea ---------------------------------------------------------------------------------------------
 
 

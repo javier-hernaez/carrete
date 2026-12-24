@@ -12,7 +12,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import DB, AdminAuth, ReqInfo, SettingsDep
-from app.db.models import AuditEntry, Membership, Notice, User
+from app.db.models import AuditEntry, Job, Membership, Notice, User
+from app.jobs import queue
 from app.services import audit, auth, invitations
 from app.services.errors import Conflict, NotFound
 
@@ -234,6 +235,30 @@ def instance_status(current: AdminAuth, db: DB, settings: SettingsDep) -> dict[s
     data["version"] = __version__
     data["open_notices"] = len(list(db.scalars(select(Notice.id).where(Notice.acknowledged_at.is_(None)))))
     return data
+
+
+class RetriedOut(BaseModel):
+    count: int
+
+
+@router.post("/jobs/retry", response_model=RetriedOut)
+def retry_jobs(current: AdminAuth, db: DB, info: ReqInfo, job_id: uuid.UUID | None = None) -> RetriedOut:
+    """Reintenta una tarea fallida o, sin ``job_id``, todas."""
+    count = queue.retry_failed(db, job_id)
+    audit.record(db, "job.retried", actor_id=current.user.id, request=info, detail={"count": count})
+    db.commit()
+    return RetriedOut(count=count)
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+def discard_job(job_id: uuid.UUID, current: AdminAuth, db: DB, info: ReqInfo) -> None:
+    """Olvida una tarea fallida. Lo que falló (la foto, la exportación) sigue donde estaba."""
+    job = db.get(Job, job_id)
+    if job is None or job.state != "failed":
+        raise NotFound("Esa tarea no existe")
+    audit.record(db, "job.discarded", actor_id=current.user.id, request=info, detail={"kind": job.kind})
+    db.delete(job)
+    db.commit()
 
 
 @router.delete("/users/{user_id}", status_code=204)
