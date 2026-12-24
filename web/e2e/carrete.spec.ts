@@ -47,7 +47,20 @@ async function syntheticPhotos(page: Page, specs: PhotoSpec[]) {
   return data.map((d) => ({ name: d.name, mimeType: "image/jpeg", buffer: Buffer.from(d.b64, "base64") }));
 }
 
+/** Espera a que acaben las animaciones: a mitad de una, axe mide los colores medio transparentes. */
+async function settled(page: Page) {
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+        .map((a) => a.finished),
+    ),
+  );
+}
+
 async function expectAccessible(page: Page) {
+  await settled(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
