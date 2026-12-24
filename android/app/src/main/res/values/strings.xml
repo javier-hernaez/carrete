@@ -25,7 +25,6 @@
     <string name="share_setup_first">Primero entra en Carrete.</string>
     <string name="share_no_space">No tienes ningún espacio donde puedas subir.</string>
     <string name="preparing">Preparando %d…</string>
-    <string name="queued">En cola: se subirán aunque apagues la pantalla.</string>
     <string name="queued_count" tools:ignore="PluralsCandidate">%1$d en cola: se subirán aunque apagues la pantalla.</string>
     <string name="queued_some_failed" tools:ignore="PluralsCandidate">%1$d en cola; %2$d no se pudieron leer.</string>
     <string name="nothing_read">No se pudo leer ninguna de las fotos elegidas.</string>
@@ -37,7 +36,35 @@
     <string name="upload_done_title">Subida terminada</string>
     <string name="upload_summary" tools:ignore="PluralsCandidate">%1$d subidas, %2$d ya estaban, %3$d errores</string>
     <string name="downloading">Descargando %s en Imágenes/Carrete</string>
-    <string name="update_available">Hay una versión nueva de la app: descárgala en Ajustes → App para el móvil.</string>
+    <string name="update_title">Hay una versión nueva de la app</string>
+    <string name="update_text">Se descarga de tu Carrete. Android te pedirá confirmar la instalación; no se pierde nada de lo que haya en la cola.</string>
+    <string name="update_yes">Actualizar</string>
+    <string name="update_later">Ahora no</string>
+    <string name="update_none">Ya tienes la última versión.</string>
+    <string name="update_allow">Activa «Permitir desde esta fuente» y vuelve: la instalación sigue sola.</string>
+    <string name="update_downloading">Descargando la versión nueva…</string>
+    <string name="share_copying">Preparando %1$d de %2$d…</string>
+    <string name="share_preparing">Preparando para compartir…</string>
+    <string name="share_failed">No se pudo preparar. Comprueba la conexión.</string>
+    <string name="no_app">No hay ninguna app para abrir esto.</string>
+    <string name="offline_title">No se puede abrir Carrete</string>
+    <string name="offline_text">Puede que no tengas conexión o que el servidor se esté reiniciando. Se volverá a intentar cuando haya red. Lo que esté en cola se sube solo.</string>
+    <string name="offline_retry">Reintentar</string>
+    <string name="login_needed_title">Vuelve a entrar en Carrete</string>
+    <string name="login_needed_text">Hay fotos esperando: este móvil ya no tiene acceso.</string>
+    <string name="backup_stopped_title">La copia automática se ha parado</string>
+    <string name="backup_stopped_text">Ya no puedes subir a ese espacio. Elige otro en Ajustes.</string>
+    <string name="backup_needs_all">Para la copia automática elige «Permitir todo»: con «Seleccionar fotos» Android no enseña las nuevas.</string>
+    <string name="backup_open_settings">Activa el permiso de fotos y vídeos en Permisos.</string>
+    <string name="backup_confirm_title">¿Activar la copia automática?</string>
+    <string name="backup_confirm_text">Se subirán solas %1$s de %2$s al espacio «%3$s». Las verán todos sus miembros.</string>
+    <string name="backup_confirm_all">todas las fotos y vídeos</string>
+    <string name="backup_confirm_new">las fotos y vídeos nuevos</string>
+    <string name="backup_confirm_yes">Activar</string>
+    <string name="shortcut_upload">Subir</string>
+    <string name="shortcut_upload_long">Subir fotos</string>
+    <string name="shortcut_review">Revisar</string>
+    <string name="shortcut_review_long">Revisar lo nuevo</string>
     <string name="lock_title">Carrete está bloqueado</string>
     <string name="lock_text">Desbloquéalo con tu huella o con el PIN del móvil.</string>
     <string name="lock_unlock">Desbloquear</string>

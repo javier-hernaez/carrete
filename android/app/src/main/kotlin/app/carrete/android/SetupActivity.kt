@@ -11,7 +11,9 @@ import android.text.InputType
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -43,26 +45,48 @@ class SetupActivity : ComponentActivity() {
         }
         layout.addView(TextView(this).apply { setText(R.string.setup_title); textSize = 26f })
         layout.addView(TextView(this).apply { setText(R.string.setup_intro) })
-        server = field(R.string.setup_server, InputType.TYPE_TEXT_VARIATION_URI)
+        server = field(R.string.setup_server, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         user = field(R.string.setup_user, InputType.TYPE_CLASS_TEXT)
         password = field(R.string.setup_password, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         code = field(R.string.setup_code, InputType.TYPE_CLASS_NUMBER).apply { visibility = View.GONE }
         message = TextView(this)
         button = Button(this).apply { setText(R.string.setup_enter); setOnClickListener { submit() } }
         listOf(server, user, password, code, message, button).forEach(layout::addView)
-        setContentView(layout)
+        // Con el teclado abierto, en un móvil pequeño, el botón quedaba fuera de la pantalla.
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(layout) })
+        user.setAutofillHints(View.AUTOFILL_HINT_USERNAME)
+        password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+        for (last in listOf(password, code)) {
+            last.imeOptions = EditorInfo.IME_ACTION_GO
+            last.setOnEditorActionListener { _, _, _ -> submit(); true }
+        }
 
         val fromQr = intent?.data?.toString()?.let(ServerUrl::normalize)
         server.setText(fromQr ?: settings.server ?: BuildConfig.DEFAULT_SERVER)
+        // Ir a la app de autenticación a por el código puede cerrar esta pantalla: se sigue donde estaba.
+        savedInstanceState?.getString(STATE_TOKEN)?.let(::askCode)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TOKEN, pendingToken)
+    }
+
+    private fun askCode(token: String) {
+        pendingToken = token
+        code.visibility = View.VISIBLE
+        code.requestFocus()
+        message.setText(R.string.setup_need_code)
     }
 
     private fun field(hint: Int, type: Int) = EditText(this).apply {
         setHint(hint)
+        isSingleLine = true // antes del tipo: después, dejaba la contraseña a la vista
         inputType = type
-        isSingleLine = true
     }
 
     private fun submit() {
+        if (!button.isEnabled) return // ya se está conectando
         val url = ServerUrl.normalize(server.text.toString())
         if (url == null) {
             message.setText(R.string.setup_bad_server)
@@ -83,25 +107,34 @@ class SetupActivity : ComponentActivity() {
                 }
             }
             button.isEnabled = true
-            result.onFailure { message.text = it.message ?: getString(R.string.error_network) }
+            result.onFailure {
+                // El mensaje de un fallo de red viene en inglés y con jerga: solo se enseña el del servidor.
+                message.text = if (it is ApiException) it.message else getString(R.string.error_network)
+                if (it is ApiException && it.code == "not_authenticated") restart()
+            }
             result.onSuccess { (stage, token) ->
                 when (stage) {
                     "full" -> done(url, token)
-                    "totp" -> {
-                        pendingToken = token
-                        code.visibility = View.VISIBLE
-                        code.requestFocus()
-                        message.setText(R.string.setup_need_code)
-                    }
+                    "totp" -> askCode(token)
                     else -> message.setText(R.string.setup_enroll_first)
                 }
             }
         }
     }
 
+    /** El intento a medias ha caducado: se vuelve a pedir la contraseña. */
+    private fun restart() {
+        pendingToken = null
+        code.text.clear()
+        code.visibility = View.GONE
+        password.requestFocus()
+    }
+
     private fun done(url: String, token: String) {
         settings.server = url
         settings.token = token
+        settings.loginNotified = false
+        settings.cachedSpaces = null // puede ser otra cuenta
         password.text.clear()
         val wanted = buildList {
             // Conservar la ubicación de las fotos. En Android 9 no hace falta.
@@ -114,5 +147,9 @@ class SetupActivity : ComponentActivity() {
     private fun openMain() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         finish()
+    }
+
+    private companion object {
+        const val STATE_TOKEN = "a_medias"
     }
 }

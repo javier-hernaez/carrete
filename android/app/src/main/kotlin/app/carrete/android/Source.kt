@@ -2,7 +2,9 @@ package app.carrete.android
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -38,15 +40,32 @@ class FileSource(private val file: File) : Source {
 
 class UriSource(private val context: Context, private val uri: Uri) : Source {
     override fun exists(): Boolean = try {
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        descriptor()?.use { true } ?: false
     } catch (e: Exception) {
         false
     }
 
-    override fun length(): Long = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+    override fun length(): Long = descriptor()?.use { it.statSize } ?: -1L
+
+    /**
+     * De la galería se pide el original con su ubicación; sin ese permiso, Android la quita al leer. La
+     * huella, el tamaño y el envío pasan todos por aquí: tienen que ver los mismos bytes.
+     */
+    private fun descriptor(): ParcelFileDescriptor? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.authority == MediaStore.AUTHORITY) {
+            try {
+                context.contentResolver.openFileDescriptor(MediaStore.setRequireOriginal(uri), "r")?.let { return it }
+            } catch (e: SecurityException) {
+                // Sin permiso para la ubicación.
+            } catch (e: UnsupportedOperationException) {
+                // Ídem, según la versión de Android.
+            }
+        }
+        return context.contentResolver.openFileDescriptor(uri, "r")
+    }
 
     override fun open(offset: Long): InputStream {
-        val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: throw java.io.FileNotFoundException(uri.toString())
+        val fd = descriptor() ?: throw java.io.FileNotFoundException(uri.toString())
         return ParcelFileDescriptor.AutoCloseInputStream(fd).also { it.channel.position(offset) }
     }
 

@@ -2,6 +2,7 @@ package app.carrete.android
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -21,6 +22,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -40,16 +43,29 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private val settings = AppSettings(context)
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
+    // De una en una: la cola normal y la que espera al wifi podrían coincidir y subir lo mismo a la vez.
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val server = settings.server ?: return@withContext Result.failure()
-        val token = settings.token ?: return@withContext Result.failure()
+        running.withLock {
+            try {
+                work()
+            } finally {
+                progress = null
+            }
+        }
+    }
+
+    private suspend fun work(): Result {
+        val server = settings.server ?: return Result.failure()
+        val token = settings.token ?: return Result.failure()
         val store = queueStore(applicationContext)
         val metered = applicationContext.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
-        val videosNow = !(settings.wifiOnlyVideos && metered)
-        val items = store.pending(includeVideos = videosNow)
+        // Sin permiso para ver la galería, lo suyo espera en la cola a que vuelva: no se da por perdido.
+        val gallery = AutoBackup(applicationContext).active()
+        val items = store.pending { (!it.auto || gallery) && allowed(it, metered, settings.wifiOnlyVideos, settings.wifiOnlyBackup) }
+        val waiting = { if (metered && store.pending().isNotEmpty()) enqueue(applicationContext, wifiOnly = true, policy = ExistingWorkPolicy.KEEP) }
         if (items.isEmpty()) {
-            if (!videosNow && store.pending().isNotEmpty()) enqueue(applicationContext, wifiOnly = true)
-            return@withContext Result.success()
+            waiting()
+            return Result.success()
         }
         try {
             setForeground(foreground(0, items.size, items.first().name))
@@ -66,19 +82,27 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // podía caer el resumen final. Con muchas fotos pequeñas, el progreso se actualiza una vez por segundo.
         var lastProgress = 0L
         for ((index, item) in items.withIndex()) {
-            if (isStopped) return@withContext Result.retry() // el sistema lo para: WorkManager lo relanza
+            if (isStopped) return Result.retry() // el sistema lo para: WorkManager lo relanza
+            if (item.auto && settings.backupSpace == null) continue // se ha apagado mientras tanto
+            progress = Progress(index, items.size, item.name)
             try {
                 uploader.upload(item) { sent ->
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastProgress >= PROGRESS_EVERY_MS) {
                         lastProgress = now
                         val fraction = if (item.size > 0) sent.toDouble() / item.size else 1.0
-                        notifications.notify(PROGRESS_ID, progress(index + fraction, items.size, item.name))
+                        notifications.notify(PROGRESS_ID, progressNotice(index + fraction, items.size, item.name))
                     }
                 }
             } catch (e: ApiException) {
-                if (e.status == 401) return@withContext Result.failure() // token revocado: hay que volver a entrar
+                if (e.status == 401) { // el dispositivo se revocó: sin volver a entrar no sube nada
+                    askToSignIn()
+                    return Result.failure()
+                }
                 retry = true
+            } catch (e: NoSpaceAccessException) {
+                AutoBackup(applicationContext).turnOff()
+                notice(R.string.backup_stopped_title, R.string.backup_stopped_text, MainActivity.BACKUP_PATH, STOPPED_ID)
             } catch (e: java.io.IOException) {
                 retry = true // red caída: se reintenta con la red de vuelta
             } catch (e: SecurityException) {
@@ -93,11 +117,39 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 retry = true
             }
         }
-        if (!videosNow && store.pending().any { it.isVideo }) enqueue(applicationContext, wifiOnly = true)
-        if (retry) return@withContext Result.retry()
+        if (retry) return Result.retry()
+        waiting()
         finishBatches(store, CarreteApi(server, token))
-        Result.success()
+        AutoBackup(applicationContext).kick() // la copia automática entra por tandas: a por la siguiente
+        return Result.success()
     }
+
+    /** Antes la cola se paraba sin decir nada. */
+    private fun askToSignIn() {
+        if (settings.loginNotified) return
+        settings.loginNotified = true
+        notice(R.string.login_needed_title, R.string.login_needed_text, "/", LOGIN_ID)
+    }
+
+    private fun notice(title: Int, text: Int, path: String, id: Int) {
+        ensureChannel(applicationContext)
+        notifications.notify(
+            id,
+            builder().setContentTitle(applicationContext.getString(title)).setContentText(applicationContext.getString(text))
+                .setContentIntent(opens(path)).setAutoCancel(true).build(),
+        )
+    }
+
+    private fun builder() = NotificationCompat.Builder(applicationContext, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+
+    /** Tocar el aviso abre Carrete en esa pantalla. */
+    private fun opens(path: String): PendingIntent = PendingIntent.getActivity(
+        applicationContext,
+        path.hashCode(),
+        Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_PATH, path)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     /** Suelta el permiso persistente de las carpetas que ya no tienen nada pendiente. */
     private fun releaseFolders(group: List<QueueItem>, store: QueueStore) {
@@ -125,12 +177,14 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val text = applicationContext.getString(R.string.upload_summary, summary.uploaded, summary.duplicates, summary.failed)
             Log.i(TAG, "Lote terminado: $text")
             notifications.cancel(PROGRESS_ID)
+            // Lo que se sube solo no necesita aviso, salvo que algo falle.
+            if (group.all { it.auto } && summary.failed == 0) continue
             notifications.notify(
                 SUMMARY_ID,
-                NotificationCompat.Builder(applicationContext, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_notification)
+                builder()
                     .setContentTitle(applicationContext.getString(R.string.upload_done_title))
                     .setContentText(text)
+                    .setContentIntent(opens(if (summary.failed > 0) "/subir" else "/revisar"))
                     .setAutoCancel(true)
                     .build(),
             )
@@ -138,9 +192,9 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         store.forgetFinished()
     }
 
-    private fun progress(done: Double, total: Int, name: String) =
-        NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
+    private fun progressNotice(done: Double, total: Int, name: String) =
+        builder()
+            .setContentIntent(opens("/subir"))
             .setContentTitle(applicationContext.getString(R.string.uploading_title, done.toInt().coerceAtMost(total - 1) + 1, total))
             .setContentText(name)
             .setProgress(1000, (done / total * 1000).toInt(), false)
@@ -150,7 +204,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private fun foreground(done: Int, total: Int, name: String): ForegroundInfo {
         ensureChannel(applicationContext)
-        val notification = progress(done.toDouble(), total, name)
+        val notification = progressNotice(done.toDouble(), total, name)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(PROGRESS_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -164,7 +218,22 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val WORK = "subidas"
         private const val PROGRESS_ID = 1
         private const val SUMMARY_ID = 2
+        const val LOGIN_ID = 3
+        private const val STOPPED_ID = 4
         private const val PROGRESS_EVERY_MS = 1000L
+
+        private val running = Mutex()
+
+        data class Progress(val done: Int, val total: Int, val name: String)
+
+        /** Lo que se está subiendo ahora mismo, para enseñarlo en la app. */
+        @Volatile
+        var progress: Progress? = null
+            private set
+
+        /** Con datos móviles esperan los vídeos y la copia automática, si así está puesto. */
+        fun allowed(item: QueueItem, metered: Boolean, wifiOnlyVideos: Boolean, wifiOnlyBackup: Boolean): Boolean =
+            !metered || !((item.isVideo && wifiOnlyVideos) || (item.auto && wifiOnlyBackup))
 
         fun queueStore(context: Context) = QueueStore(File(context.filesDir, "cola"))
 

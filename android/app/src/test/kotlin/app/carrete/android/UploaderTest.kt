@@ -24,16 +24,22 @@ class FakeCarrete : Dispatcher() {
     var length = 0L
     var patches = 0
 
+    /** Respuesta al crear la subida, en vez de aceptarla. */
+    var rejectCreate: MockResponse? = null
+    var rejectCheck: MockResponse? = null
+
     override fun dispatch(request: RecordedRequest): MockResponse {
         assertEquals("Bearer tok", request.getHeader("Authorization"))
         val path = request.path!!
         return when {
             path.endsWith("/assets/check") -> {
+                rejectCheck?.let { return it }
                 val asked = Regex("[0-9a-f]{64}").findAll(request.body.readUtf8()).map { it.value }.toList()
                 val hits = asked.filter { it in present }.joinToString(",") { "\"$it\"" }
                 MockResponse().setBody("{\"present\": [$hits]}")
             }
             path == "/api/v1/uploads" && request.method == "POST" -> {
+                rejectCreate?.let { return it }
                 length = request.getHeader("Upload-Length")!!.toLong()
                 metadata = request.getHeader("Upload-Metadata")!!.split(",").associate {
                     val (k, v) = it.split(" ")
@@ -159,5 +165,56 @@ class UploaderTest {
         assertTrue(opened.any { it > 0 }) // la reanudación lee desde el desplazamiento, no desde cero
         assertTrue(original.exists()) // el original de la carpeta nunca se borra
         assertEquals("content://docs/tree/x", store.all().single().tree)
+    }
+
+    private fun problem(status: Int, code: String) =
+        MockResponse().setResponseCode(status).setBody("""{"code": "$code", "detail": "Motivo del servidor"}""")
+
+    @Test
+    fun lo_que_el_servidor_rechaza_no_se_reintenta_para_siempre() {
+        val (store, uploader) = setup("enorme".toByteArray())
+        fake.rejectCreate = problem(413, "too_large")
+        val done = uploader.upload(store.pending().single())
+        assertEquals(QueueItem.FAILED, done.status)
+        assertEquals("Motivo del servidor", done.error)
+        assertTrue(store.pending().isEmpty())
+    }
+
+    @Test
+    fun lo_pasajero_o_ajeno_a_carrete_se_reintenta() {
+        val (store, uploader) = setup("foto".toByteArray())
+        val hotelWifi = MockResponse().setResponseCode(403).setBody("<html>Acepta las condiciones</html>")
+        for (answer in listOf(problem(429, "rate_limited"), hotelWifi)) {
+            fake.rejectCreate = answer
+            try {
+                uploader.upload(store.pending().single())
+                org.junit.Assert.fail("debía reintentarse")
+            } catch (e: ApiException) {
+                assertEquals(1, store.pending().size)
+            }
+        }
+        fake.rejectCreate = null
+        assertEquals(QueueItem.DONE, uploader.upload(store.pending().single()).status)
+    }
+
+    @Test
+    fun sin_acceso_al_espacio_la_copia_automatica_se_para_sin_dar_nada_por_subido() {
+        val original = tmp.newFile("camara.jpg").apply { writeText("foto") }
+        val store = QueueStore(tmp.newFolder())
+        val item = store.addReference("content://media/1", "a.jpg", 4, null, "esp", null, false, "auto", null, auto = true)
+        val uploader = Uploader(CarreteApi(base(), "tok"), TusClient(base(), "tok"), store) { FileSource(original) }
+        fake.rejectCheck = problem(404, "not_found")
+        org.junit.Assert.assertThrows(NoSpaceAccessException::class.java) { uploader.upload(item) }
+        assertEquals(1, store.pending().size)
+        // Lo elegido a mano sí falla, con el motivo.
+        assertEquals(QueueItem.FAILED, uploader.upload(item.copy(auto = false)).status)
+    }
+
+    @Test
+    fun una_foto_borrada_antes_de_subir_no_es_un_error_en_la_copia_automatica() {
+        val store = QueueStore(tmp.newFolder())
+        val item = store.addReference("content://media/1", "a.jpg", 4, null, "esp", null, false, "auto", null, auto = true)
+        Uploader(CarreteApi(base(), "tok"), TusClient(base(), "tok"), store) { FileSource(java.io.File(tmp.root, "no-existe")) }.upload(item)
+        assertTrue(store.all().isEmpty())
     }
 }

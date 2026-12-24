@@ -34,6 +34,48 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("app_lock", false)
         set(value) = prefs.edit().putBoolean("app_lock", value).apply()
 
+    /** Copia automática: espacio de destino (null = apagada), carpetas de la galería y desde cuándo. */
+    var backupSpace: String?
+        get() = prefs.getString("backup_space", null)
+        set(value) = prefs.edit().putString("backup_space", value).apply()
+
+    var backupFolders: Set<String>
+        get() = prefs.getStringSet("backup_folders", null).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("backup_folders", value).apply()
+
+    /** Solo lo añadido a la galería desde este momento (segundos); 0 = todo. */
+    var backupSince: Long
+        get() = prefs.getLong("backup_since", 0)
+        set(value) = prefs.edit().putLong("backup_since", value).apply()
+
+    var wifiOnlyBackup: Boolean
+        get() = prefs.getBoolean("wifi_only_backup", true)
+        set(value) = prefs.edit().putBoolean("wifi_only_backup", value).apply()
+
+    /** Ya se pidió permiso para la galería (Android solo deja preguntar dos veces). */
+    var galleryAsked: Boolean
+        get() = prefs.getBoolean("gallery_asked", false)
+        set(value) = prefs.edit().putBoolean("gallery_asked", value).apply()
+
+    /** Ya se ha avisado de que hay que volver a entrar: una vez basta. */
+    var loginNotified: Boolean
+        get() = prefs.getBoolean("login_notified", false)
+        set(value) = prefs.edit().putBoolean("login_notified", value).apply()
+
+    /** Últimos espacios y álbumes conocidos, para poder compartir a Carrete también sin conexión. */
+    var cachedSpaces: String?
+        get() = prefs.getString("cached_spaces", null)
+        set(value) = prefs.edit().putString("cached_spaces", value).apply()
+
+    fun cachedAlbums(spaceId: String): String? = prefs.getString("cached_albums_$spaceId", null)
+
+    fun cacheAlbums(spaceId: String, json: String) = prefs.edit().putString("cached_albums_$spaceId", json).apply()
+
+    /** «Ahora no» a una versión nueva: no se vuelve a preguntar hasta el día siguiente. */
+    var updateAskedAt: Long
+        get() = prefs.getLong("update_asked_at", 0)
+        set(value) = prefs.edit().putLong("update_asked_at", value).apply()
+
     var token: String?
         get() = prefs.getString("token", null)?.let { decrypt(it) }
         set(value) {
