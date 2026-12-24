@@ -8,8 +8,13 @@ import { Button } from "../../design-system/components/Button";
 import { TextField } from "../../design-system/components/Field";
 import { LogoMark } from "../../design-system/components/Logo";
 import { Dialog } from "../../design-system/components/Dialog";
+import { EmptyState } from "../../design-system/components/EmptyState";
 import { EnrollScreen, LoginScreen, SetupScreen, TotpScreen } from "./screens";
 import styles from "./auth.module.css";
+
+const RETRY_MS = 10_000;
+
+const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
 
 function Splash() {
   return (
@@ -22,8 +27,16 @@ function Splash() {
 /** Decide qué ve la persona: asistente, entrar, segundo factor, activarlo o la aplicación. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false, staleTime: 60_000 });
-  const unauthenticated = me.error instanceof ApiError && me.error.status === 401;
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: api.me,
+    retry: false,
+    staleTime: 60_000,
+    // Sin servidor (reiniciándose, sin red) se vuelve a probar solo.
+    refetchInterval: ({ state }) =>
+      state.status === "error" && !isSignedOut(state.error) ? RETRY_MS : false,
+  });
+  const unauthenticated = isSignedOut(me.error);
   const setupState = useQuery({ queryKey: ["setup"], queryFn: api.setupState, enabled: unauthenticated });
   const [reauth, setReauth] = useState<{ resolve: () => void; reject: (e: unknown) => void } | null>(null);
 
@@ -57,11 +70,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (me.isPending || (unauthenticated && setupState.isPending)) return <Splash />;
   if (unauthenticated) return setupState.data?.needed ? <SetupScreen /> : <LoginScreen />;
-  if (me.isError) {
+  // Con la sesión ya cargada, un fallo al refrescarla no quita de en medio lo que se estaba viendo.
+  if (!me.data) {
     return (
-      <div className={styles.page} role="alert">
-        <p>{errorMessage(me.error)}</p>
-        <Button onClick={() => void me.refetch()}>Reintentar</Button>
+      <div role="alert">
+        <EmptyState
+          title="No se puede abrir Carrete"
+          action={<Button onClick={() => void me.refetch()}>Reintentar</Button>}
+        >
+          {errorMessage(me.error)} Se volverá a intentar solo.
+        </EmptyState>
       </div>
     );
   }

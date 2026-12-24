@@ -12,17 +12,19 @@ import { RecoveryCodes } from "../auth/RecoveryCodes";
 import { PasskeysCard } from "../passkeys/PasskeysCard";
 import { androidBridge } from "../upload/android";
 import styles from "../page.module.css";
+import { AutoBackupCard } from "./AutoBackupCard";
 
 export function SettingsPage() {
   return (
     <div className={styles.narrow}>
       <PageTitle>Ajustes</PageTitle>
       <ProfileCard />
+      <AutoBackupCard />
       <PasswordCard />
       <TwoFactorCard />
       <PasskeysCard />
-      <AndroidCard />
       <AppLockCard />
+      <AndroidCard />
       <SessionsCard />
       <LogoutCard />
     </div>
@@ -217,7 +219,9 @@ function LogoutCard() {
     mutationFn: api.logout,
     onSuccess: () => {
       queryClient.clear();
-      window.location.assign("/");
+      const bridge = androidBridge();
+      if (bridge?.signedOut) bridge.signedOut();
+      else window.location.assign("/");
     },
   });
   return (
@@ -230,7 +234,22 @@ function LogoutCard() {
 /** Distribución de la app sin tiendas: APK desde aquí y QR para configurarla. */
 function AndroidCard() {
   const app = useQuery({ queryKey: ["android"], queryFn: api.androidApp });
+  const bridge = androidBridge();
   if (!app.data?.available) return null;
+  // Dentro de la app no hace falta explicar cómo instalarla.
+  if (bridge?.update)
+    return (
+      <Card title="Versión de la app">
+        <p className={styles.muted}>
+          {(app.data.version_code ?? 0) > bridge.version()
+            ? `Hay una versión nueva (${app.data.version_name ?? "—"}).`
+            : `Tienes la última versión (${app.data.version_name ?? "—"}).`}
+        </p>
+        <Button onClick={() => bridge.update?.()}>
+          {(app.data.version_code ?? 0) > bridge.version() ? "Actualizar" : "Buscar actualización"}
+        </Button>
+      </Card>
+    );
   return (
     <Card title="App para el móvil (Android)">
       <p className={styles.muted}>
@@ -278,7 +297,7 @@ function AppLockCard() {
         Las subidas siguen en segundo plano aunque esté bloqueada.
       </p>
       {bridge.lockAvailable?.() ? (
-        <label className={styles.row}>
+        <label className={styles.choice}>
           <input
             type="checkbox"
             checked={enabled}

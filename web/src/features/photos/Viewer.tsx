@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type React
 
 import type { AssetItem } from "../../api/client";
 import { useWakeLock } from "../../app/useWakeLock";
+import { Icon } from "../../design-system/components/Icon";
+import { canShareMedia, shareMedia } from "../share/shareMedia";
 import { InfoPanel } from "./InfoPanel";
 import { privateSource, type MediaSource } from "./source";
 import styles from "./viewer.module.css";
@@ -75,6 +77,8 @@ export function Viewer({
     scale: number;
     panX: number;
     panY: number;
+    /** Ha habido dos dedos: al levantarlos no se toma por un arrastre. */
+    pinched: boolean;
   } | null>(null);
   const lastTap = useRef(0);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -195,6 +199,7 @@ export function Viewer({
       scale: zoom.scale,
       panX: zoom.x,
       panY: zoom.y,
+      pinched: pts.length > 1,
     };
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -218,6 +223,13 @@ export function Viewer({
     const dy = e.clientY - g.startY;
     if (zoom.scale === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       if (!hideNav) go(dx < 0 ? 1 : -1);
+      return;
+    }
+    // Arrastrar la foto hacia abajo cierra, como en la galería del móvil. Con el ratón no: ahí se arrastra
+    // sin querer al hacer clic.
+    if (zoom.scale === 1 && !g.pinched && e.pointerType === "touch" && dy > 90 && dy > Math.abs(dx) * 1.5) {
+      if (playing) setPlaying(false);
+      else onClose();
       return;
     }
     if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
@@ -266,6 +278,17 @@ export function Viewer({
               title="Pase de fotos (Espacio)"
             >
               ▷
+            </button>
+          )}
+          {source === privateSource && canShareMedia() && (
+            <button
+              type="button"
+              className={styles.tool}
+              onClick={() => void shareMedia([asset])}
+              aria-label="Compartir con otra app"
+              title="Compartir con otra app"
+            >
+              <Icon name="share" size={22} />
             </button>
           )}
           {source.original && (

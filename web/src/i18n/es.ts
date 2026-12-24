@@ -37,6 +37,7 @@ export const es = {
   "notFound.text": "Puede que el enlace esté mal o que ya no esté disponible.",
   "notFound.back": "Volver a las fotos",
   "error.network": "No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.",
+  "error.server": "El servidor no responde: puede que se esté reiniciando.",
   "error.generic": "Algo ha fallado. Vuelve a intentarlo.",
 } as const;
 

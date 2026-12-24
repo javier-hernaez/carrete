@@ -4,6 +4,7 @@ import type { AssetItem } from "../../api/client";
 import { Button } from "../../design-system/components/Button";
 import { downloadSelection } from "../export/download";
 import { useAssetActions } from "../photos/actions";
+import { canShareMedia, shareMedia } from "../share/shareMedia";
 import { TagPicker } from "../tags/TagPicker";
 import { AlbumPicker } from "./AlbumPicker";
 import { DateDialog } from "./DateDialog";
@@ -74,6 +75,14 @@ export function SelectionBar({
               <Button variant="ghost" onClick={() => setDialog("place")}>
                 Lugar…
               </Button>
+              {canShareMedia() && (
+                <Button
+                  variant="ghost"
+                  onClick={() => void shareMedia(items.filter((i) => ids.includes(i.id)))}
+                >
+                  Compartir…
+                </Button>
+              )}
               <Button variant="ghost" onClick={() => done(downloadSelection(spaceId, ids))}>
                 Descargar
               </Button>

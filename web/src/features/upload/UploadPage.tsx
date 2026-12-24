@@ -8,6 +8,7 @@ import { EmptyState } from "../../design-system/components/EmptyState";
 import { Icon } from "../../design-system/components/Icon";
 import { cx } from "../../design-system/cx";
 import { androidBridge, isMobileBrowser } from "./android";
+import { AppQueue } from "./AppQueue";
 import { filesFromDataTransfer, filesFromInput } from "./folders";
 import { uploadQueue, type QueueItem } from "./queue";
 import { FolderAlbums, Imports } from "./FolderAlbums";
@@ -137,6 +138,7 @@ export function UploadPage() {
         />
       </div>
 
+      <AppQueue />
       <Imports spaceId={space.id} />
       {total > 0 && (
         <section aria-label="Cola de subida" className={styles.queue}>

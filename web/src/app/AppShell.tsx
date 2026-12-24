@@ -49,6 +49,12 @@ export function AppShell() {
   const theme = me.preferences.theme as string | undefined;
   useEffect(() => {
     applyTheme(theme);
+    if (typeof matchMedia !== "function") return;
+    // El móvil puede cambiar solo a oscuro por la noche.
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme(theme);
+    system.addEventListener("change", onChange);
+    return () => system.removeEventListener("change", onChange);
   }, [theme]);
   const items = NAV.filter((item) => item.to !== "/mapa" || info.data?.map_enabled === true);
   // El botón flotante de subir solo donde se ven fotos: en el resto tapaba botones y textos.

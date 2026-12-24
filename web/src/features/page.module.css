@@ -139,3 +139,34 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: var(--weight-medium);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+}
+
+.choice input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-accent);
+}
+
+.choice .grow {
+  overflow-wrap: anywhere;
+}
