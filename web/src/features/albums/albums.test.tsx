@@ -28,10 +28,11 @@ describe("álbumes", () => {
     renderAt("/albumes");
     expect(
       await screen.findByRole("link", {
-        name: /Asturias\s*2 elementos · 12 de agosto de 2025 – 15 de agosto de 2025/,
+        name: /Asturias\s*2 elementos\s*12 de agosto de 2025 – 15 de agosto de 2025/,
       }),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Nuevo álbum"), "Boda");
+    await user.click(screen.getByRole("button", { name: "Nuevo" }));
+    await user.type(await screen.findByLabelText("Nombre"), "Boda");
     await user.click(screen.getByRole("button", { name: "Crear" }));
     expect(await screen.findByRole("heading", { name: "Este álbum está vacío" })).toBeInTheDocument();
   });
@@ -63,23 +64,27 @@ describe("álbumes", () => {
     });
     const user = userEvent.setup();
     renderAt("/albumes/al1");
+    const more = await screen.findByRole("button", { name: "Más opciones del álbum" });
+    // Editar y eliminar quedan apartados en «Más opciones»
+    expect(screen.queryByRole("button", { name: /Eliminar/ })).not.toBeInTheDocument();
+    await user.click(more);
+    await user.click(screen.getByRole("button", { name: "Cambiar el nombre o la descripción" }));
     const name = await screen.findByLabelText("Nombre del álbum");
     await user.clear(name);
     await user.type(name, "Asturias 2025");
-    await user.tab();
-    await waitFor(() => expect(patches[0]).toBe(JSON.stringify({ name: "Asturias 2025" })));
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(JSON.parse(patches[0] ?? "{}")).toMatchObject({ name: "Asturias 2025" }));
 
     await user.click((await screen.findAllByRole("button", { name: /^Seleccionar: / }))[0]!);
+    await user.click(screen.getByRole("button", { name: "Más" }));
     await user.click(screen.getByRole("button", { name: "Quitar del álbum" }));
     await waitFor(() => expect(batches[0]).toMatchObject({ action: "remove_album", album_id: "al1" }));
 
-    await user.click(screen.getByLabelText("Manual"));
+    await user.click(more);
+    await user.click(screen.getByLabelText("A mano"));
     await waitFor(() => expect(patches).toContain(JSON.stringify({ sort_mode: "manual" })));
     expect(await screen.findByRole("list", { name: "Fotos del álbum en orden manual" })).toBeInTheDocument();
 
-    // Eliminar queda apartado en «Más opciones del álbum»
-    expect(screen.queryByRole("button", { name: /Eliminar/ })).not.toBeVisible();
-    await user.click(screen.getByText("Más opciones del álbum"));
     await user.click(screen.getByRole("button", { name: "Eliminar el álbum…" }));
     const dialog = await screen.findByRole("dialog", { name: "Eliminar el álbum" });
     expect(within(dialog).getByText(/Sus fotos no se borran/)).toBeInTheDocument();

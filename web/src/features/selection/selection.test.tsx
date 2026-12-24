@@ -71,7 +71,7 @@ describe("selección múltiple", () => {
     const boxes = await screen.findAllByRole("button", { name: /^Seleccionar: / });
     await user.click(boxes[0]!);
     await user.click(boxes[1]!);
-    await user.click(screen.getByRole("button", { name: "Álbum…" }));
+    await user.click(screen.getByRole("button", { name: "Álbum" }));
     const dialog = await screen.findByRole("dialog", { name: "Añadir 2 a un álbum" });
     await user.type(within(dialog).getByLabelText("Nuevo álbum"), "Playa");
     await user.click(within(dialog).getByRole("button", { name: "Crear y añadir" }));
@@ -79,7 +79,8 @@ describe("selección múltiple", () => {
 
     const again = await screen.findAllByRole("button", { name: /^Seleccionar: / });
     await user.click(again[0]!);
-    await user.click(screen.getByRole("button", { name: "Fecha…" }));
+    await user.click(screen.getByRole("button", { name: "Más" }));
+    await user.click(screen.getByRole("button", { name: "Cambiar la fecha" }));
     const date = await screen.findByRole("dialog", { name: "Cambiar la fecha" });
     await user.click(within(date).getByLabelText("Mover"));
     await user.clear(within(date).getByLabelText("Cuánto"));
@@ -89,7 +90,8 @@ describe("selección múltiple", () => {
     await waitFor(() => expect(calls[1]).toMatchObject({ action: "shift_date", minutes: -2880 }));
 
     await user.click((await screen.findAllByRole("button", { name: /^Seleccionar: / }))[0]!);
-    await user.click(screen.getByRole("button", { name: "Fecha…" }));
+    await user.click(screen.getByRole("button", { name: "Más" }));
+    await user.click(screen.getByRole("button", { name: "Cambiar la fecha" }));
     const set = await screen.findByRole("dialog", { name: "Cambiar la fecha" });
     fireEvent.change(within(set).getByLabelText("Fecha y hora de la foto"), {
       target: { value: "2020-05-01T10:30" },
@@ -106,9 +108,9 @@ describe("selección múltiple", () => {
     const user = userEvent.setup();
     renderAt(`/?ver=${items[0]?.id ?? ""}`);
     const viewer = await screen.findByRole("dialog", { name: "Visor de fotos" });
-    await user.click(within(viewer).getByRole("button", { name: "✓ Vale" }));
-    await user.click(within(viewer).getByRole("button", { name: "★ Favorita" }));
-    await user.click(within(viewer).getByRole("button", { name: "✕ No vale" }));
+    await user.click(within(viewer).getByRole("button", { name: "Vale" }));
+    await user.click(within(viewer).getByRole("button", { name: "Favorita" }));
+    await user.click(within(viewer).getByRole("button", { name: "No vale" }));
     await waitFor(() => expect(calls.map((c) => c.action)).toEqual(["review", "favorite", "review"]));
     expect(calls[2]).toMatchObject({ state: "discarded" });
   });
@@ -174,7 +176,7 @@ describe("selección múltiple", () => {
     const boxes = await screen.findAllByRole("button", { name: /^Seleccionar: / });
     await user.click(boxes[0]!);
     await user.click(boxes[1]!);
-    await user.click(screen.getByRole("button", { name: "Etiquetas…" }));
+    await user.click(screen.getByRole("button", { name: "Etiquetas" }));
     const dialog = await screen.findByRole("dialog", { name: "Etiquetas de 2" });
     // Una de las dos la tiene: estado mixto; al tocar, se pone a las dos
     const personas = await within(dialog).findByRole("button", { name: /Personas/ });

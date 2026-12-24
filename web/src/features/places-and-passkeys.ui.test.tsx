@@ -76,11 +76,10 @@ describe("sugerencias de álbum", () => {
     });
     const user = userEvent.setup();
     renderAt("/albumes");
-    expect(
-      await screen.findByText(/¿Crear un álbum con estas 2 fotos del 3 al 4 de octubre en Cádiz\?/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("2 fotos del 3 al 4 de octubre en Cádiz")).toBeInTheDocument();
+    expect(screen.getByText(/^9 fotos/)).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Ahora no" })[1]!);
-    expect(screen.queryByText(/estas 9 fotos/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^9 fotos/)).not.toBeInTheDocument();
     expect(localStorage.getItem("carrete.sugerencias-descartadas")).toContain("2026-08-01");
     await user.click(screen.getByRole("button", { name: "Crear «Cádiz, octubre de 2026»" }));
     await waitFor(() => expect(body).toEqual({ name: "Cádiz, octubre de 2026", asset_ids: ["a1", "a2"] }));

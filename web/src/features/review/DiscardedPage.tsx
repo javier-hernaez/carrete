@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, PageTitle } from "../../design-system/components/Card";
+import { Alert } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { readFilters } from "../photos/filters";
 import { Grid } from "../photos/Grid";

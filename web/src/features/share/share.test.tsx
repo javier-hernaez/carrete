@@ -103,7 +103,7 @@ describe("compartir un álbum", () => {
       [`/api/v1/spaces/${SPACE_A}/assets`]: { items: [makeAsset(0)], next_cursor: null },
     });
     renderAt("/albumes/al1");
-    await screen.findByLabelText("Nombre del álbum");
+    await screen.findByRole("button", { name: "Más opciones del álbum" });
     expect(screen.queryByRole("button", { name: "Compartir…" })).not.toBeInTheDocument();
   });
 });

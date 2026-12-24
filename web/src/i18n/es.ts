@@ -31,7 +31,6 @@ export const es = {
   "more.space": "Espacio y miembros",
   "more.settings": "Ajustes",
   "more.admin": "Administración",
-  "more.soon": "Pronto",
   "more.version": "Versión {version}",
   "notFound.title": "Esta página no existe",
   "notFound.text": "Puede que el enlace esté mal o que ya no esté disponible.",

@@ -5,16 +5,21 @@
 }
 
 .map {
-  height: calc(100dvh - var(--header-height) - var(--bottom-nav-height) - 3rem);
+  height: calc(
+    100dvh - var(--header-height) - var(--bottom-nav-height) - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
   min-height: 320px;
-  border-radius: var(--radius-lg);
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
   overflow: hidden;
   background: var(--color-surface-2);
 }
 
 @media (min-width: 768px) {
   .map {
-    height: calc(100dvh - var(--header-height) - 4rem);
+    height: calc(100dvh - var(--header-height) - 8rem);
+    margin: 0;
+    border-radius: var(--radius-lg);
   }
 }
 

@@ -54,7 +54,7 @@ export function AutoBackupCard() {
             </div>
           </>
         )}
-        <label className={page.choice}>
+        <label className={page.toggle}>
           <input
             type="checkbox"
             checked={state.wifiOnlyBackup}
@@ -62,7 +62,7 @@ export function AutoBackupCard() {
           />
           Copia automática solo con wifi
         </label>
-        <label className={page.choice}>
+        <label className={page.toggle}>
           <input
             type="checkbox"
             checked={state.wifiOnlyVideos}

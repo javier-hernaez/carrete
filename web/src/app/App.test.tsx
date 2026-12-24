@@ -11,7 +11,9 @@ describe("armazón de la aplicación", () => {
     expect(await screen.findByRole("heading", { name: "Todavía no hay fotos" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Secciones" });
     expect(within(nav).getByRole("link", { name: "Fotos" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByLabelText("Espacio")).toHaveValue(makeMe().current_space_id);
+    // En la cabecera (escritorio) y como título de Fotos (móvil)
+    for (const picker of screen.getAllByLabelText("Espacio"))
+      expect(picker).toHaveValue(makeMe().current_space_id);
   });
 
   it("oculta el mapa si el servidor no tiene proveedor de teselas", async () => {
@@ -58,7 +60,7 @@ describe("armazón de la aplicación", () => {
     expect(await screen.findByRole("heading", { name: "Más" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Administración" })).toHaveAttribute("href", "/admin");
     expect(screen.getByRole("link", { name: "Ajustes" })).toHaveAttribute("href", "/ajustes");
-    expect(await screen.findByText("Versión abc1234")).toBeInTheDocument();
+    expect(await screen.findByText(/^Versión abc1234\./)).toBeInTheDocument();
   });
 
   it("no enseña Administración a quien no es administrador", async () => {
@@ -68,7 +70,7 @@ describe("armazón de la aplicación", () => {
     expect(screen.queryByRole("link", { name: "Administración" })).not.toBeInTheDocument();
   });
 
-  it("cambia de espacio desde la cabecera", async () => {
+  it("cambia de espacio desde el título de Fotos", async () => {
     const calls: string[] = [];
     mockApi({
       "PATCH /api/v1/me": (init: RequestInit) => {
@@ -77,8 +79,9 @@ describe("armazón de la aplicación", () => {
     });
     const user = userEvent.setup();
     renderAt("/");
-    await user.selectOptions(await screen.findByLabelText("Espacio"), SPACE_B);
-    expect(screen.getByLabelText("Espacio")).toHaveValue(SPACE_B);
+    const title = await screen.findByRole("heading", { level: 1 });
+    await user.selectOptions(within(title).getByLabelText("Espacio"), SPACE_B);
+    for (const picker of screen.getAllByLabelText("Espacio")) expect(picker).toHaveValue(SPACE_B);
     expect(calls).toEqual([JSON.stringify({ last_space_id: SPACE_B })]);
   });
 
@@ -89,8 +92,19 @@ describe("armazón de la aplicación", () => {
       }),
     });
     renderAt("/");
-    expect(await screen.findByText("Pareja")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Fotos de Pareja" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Espacio")).not.toBeInTheDocument();
+  });
+
+  it("«Volver» sale en lo que no está en la barra de abajo y lleva a su sección", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    const { router } = renderAt("/papelera");
+    // Abierta directamente (un aviso, un enlace): no hay página anterior
+    await user.click(await screen.findByRole("button", { name: "Volver" }));
+    expect(router.state.location.pathname).toBe("/mas");
+    expect(await screen.findByRole("heading", { name: "Más" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Volver" })).not.toBeInTheDocument();
   });
 
   it("tiene enlace para saltar al contenido", async () => {

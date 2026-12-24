@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { api } from "../../api/client";
+import { PageTitle } from "../../app/PageTitle";
 import { useSession } from "../../app/session";
-import { Alert, PageTitle } from "../../design-system/components/Card";
+import { Alert } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { t } from "../../i18n";
 import { clusterFeatures } from "./clusters";
@@ -79,9 +80,9 @@ function SpaceMap({ spaceId, styleUrl }: { spaceId: string; styleUrl: string }) 
             type: "circle",
             source: "fotos",
             paint: {
-              "circle-color": "#a84b15",
-              "circle-opacity": 0.85,
-              "circle-stroke-color": "#ffffff",
+              "circle-color": "#ffc21a",
+              "circle-opacity": 0.95,
+              "circle-stroke-color": "#151517",
               "circle-stroke-width": 2,
               "circle-radius": ["interpolate", ["linear"], ["get", "count"], 1, 10, 50, 20, 1000, 34],
             },
@@ -95,7 +96,7 @@ function SpaceMap({ spaceId, styleUrl }: { spaceId: string; styleUrl: string }) 
               "text-size": 12,
               "text-allow-overlap": true,
             },
-            paint: { "text-color": "#ffffff" },
+            paint: { "text-color": "#151517" },
           });
           current.on("click", "zonas", (event) => {
             const feature = event.features?.[0];

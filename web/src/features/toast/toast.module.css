@@ -19,12 +19,12 @@
 
 /* Con la barra de selección abierta, el aviso va encima de ella y no tapa sus botones. */
 :global(body:has([data-selection-bar])) .region {
-  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 112px + var(--space-3));
+  bottom: calc(env(safe-area-inset-bottom) + 124px + var(--space-3));
 }
 
 @media (min-width: 768px) {
   :global(body:has([data-selection-bar])) .region {
-    bottom: calc(88px + var(--space-6));
+    bottom: calc(96px + var(--space-4));
   }
 }
 
@@ -41,8 +41,8 @@
   gap: var(--space-3);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
-  background: #2a2622;
-  color: #f2eee8;
+  background: #29292c;
+  color: #f5f5f6;
   box-shadow: var(--shadow-lg);
   pointer-events: auto;
   animation: enter var(--duration-normal) var(--ease-out);
@@ -62,7 +62,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: #f5ab70;
+  color: #ffd15c;
   font-weight: var(--weight-semibold);
   cursor: pointer;
 }

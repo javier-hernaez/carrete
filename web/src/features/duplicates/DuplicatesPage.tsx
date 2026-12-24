@@ -3,9 +3,9 @@ import { useState } from "react";
 
 import { api, type DuplicateGroup } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { PageTitle } from "../../design-system/components/Card";
 import { Dialog } from "../../design-system/components/Dialog";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { cx } from "../../design-system/cx";

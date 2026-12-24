@@ -88,9 +88,34 @@ export function activeCount(f: PhotoFilters): number {
   );
 }
 
-/** Filtros que se ven como fichas («Sin álbum», «Subidas por mí»), fuera del desplegable. */
+/** Filtros que se ven como fichas («Sin álbum», «Subidas por mí», la zona del mapa), fuera del panel. */
 export function quickCount(f: PhotoFilters, me: string): number {
-  return (f.sinAlbum ? 1 : 0) + (f.persona && f.persona === me ? 1 : 0);
+  return (f.sinAlbum ? 1 : 0) + (f.persona && f.persona === me ? 1 : 0) + (f.zona ? 1 : 0);
+}
+
+const KEYS = [
+  "estado",
+  "fav",
+  "tipo",
+  "origen",
+  "persona",
+  "de",
+  "a",
+  "dudosa",
+  "sin-album",
+  "q",
+  "zona",
+  "etiqueta",
+  "sin-etiqueta",
+];
+
+/** La misma dirección sin ningún filtro. */
+export function withoutFilters(params: URLSearchParams): URLSearchParams {
+  const out = new URLSearchParams(params);
+  KEYS.forEach((key) => {
+    out.delete(key);
+  });
+  return out;
 }
 
 export function tagCount(f: PhotoFilters): number {

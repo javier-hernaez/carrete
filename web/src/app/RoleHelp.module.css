@@ -23,7 +23,7 @@
 
 .help summary {
   padding: var(--space-3) 0;
-  color: var(--color-accent);
+  color: var(--color-link);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   cursor: pointer;

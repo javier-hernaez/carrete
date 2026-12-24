@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState, type SubmitEvent, type ReactNode } from "react";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState, type SubmitEvent, type ReactNode } from "react";
 
 import { api, ApiError } from "../../api/client";
 import { errorMessage, hasCode } from "../../app/errors";
@@ -10,11 +10,26 @@ import { LogoMark } from "../../design-system/components/Logo";
 import { Dialog } from "../../design-system/components/Dialog";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { EnrollScreen, LoginScreen, SetupScreen, TotpScreen } from "./screens";
+import { androidBridge } from "../upload/android";
 import styles from "./auth.module.css";
 
 const RETRY_MS = 10_000;
 
 const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+/** Un intento cada medio minuto: si la app no consigue sesión, se enseña la entrada de siempre. */
+const RECONNECT_MS = 30_000;
+/** Lo que se espera a que la app cambie de pantalla después de pedírselo. */
+const RECONNECT_WAIT_MS = 15_000;
+const RECONNECT_KEY = "carrete:reconexion";
+
+/** Pide a la app que vuelva a conectar. Devuelve cuánto esperarla antes de darla por perdida. */
+function askToReconnect() {
+  if (Date.now() - Number(sessionStorage.getItem(RECONNECT_KEY) ?? 0) < RECONNECT_MS) return 0;
+  sessionStorage.setItem(RECONNECT_KEY, String(Date.now()));
+  androidBridge()?.reconnect?.();
+  return RECONNECT_WAIT_MS;
+}
 
 function Splash() {
   return (
@@ -38,6 +53,27 @@ export function AuthGate({ children }: { children: ReactNode }) {
   });
   const unauthenticated = isSignedOut(me.error);
   const setupState = useQuery({ queryKey: ["setup"], queryFn: api.setupState, enabled: unauthenticated });
+  // Con lo guardado en memoria se podía seguir mirando una sesión ya cerrada desde otro sitio.
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe(({ type, query }) => {
+        if (type !== "updated" || query.queryHash === hashKey(["me"]) || !isSignedOut(query.state.error))
+          return;
+        if (queryClient.getQueryState(["me"])?.fetchStatus === "idle")
+          void queryClient.resetQueries({ queryKey: ["me"] });
+      }),
+    [queryClient],
+  );
+  // Dentro de la app no se entra por la web: se subiría con una sesión y se miraría con otra.
+  const [gaveUp, setGaveUp] = useState(false);
+  const reconnecting = unauthenticated && !gaveUp && !!androidBridge()?.reconnect;
+  useEffect(() => {
+    if (!reconnecting) return;
+    const timer = window.setTimeout(() => setGaveUp(true), askToReconnect());
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [reconnecting]);
   const [reauth, setReauth] = useState<{ resolve: () => void; reject: (e: unknown) => void } | null>(null);
 
   const withReauth = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
@@ -68,6 +104,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, [me.data, queryClient, withReauth]);
 
+  if (reconnecting) return <Splash />;
   if (me.isPending || (unauthenticated && setupState.isPending)) return <Splash />;
   if (unauthenticated) return setupState.data?.needed ? <SetupScreen /> : <LoginScreen />;
   // Con la sesión ya cargada, un fallo al refrescarla no quita de en medio lo que se estaba viendo.

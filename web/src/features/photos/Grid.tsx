@@ -7,6 +7,7 @@ import { columnsFor, useGridSize } from "./gridSize";
 import styles from "./photos.module.css";
 import { Scrubber } from "./Scrubber";
 import { Thumb } from "./Thumb";
+import { usePinchSize } from "./usePinchSize";
 import { usePressSelect } from "./usePressSelect";
 
 type Row =
@@ -45,7 +46,7 @@ interface GridProps {
   controllerRef?: RefObject<GridController | null>;
 }
 
-const HEADER = 48;
+const HEADER = 46;
 /** Margen alrededor de lo visible que se pide por adelantado: al bajar ya está cargado. */
 const AHEAD = 120;
 
@@ -114,8 +115,9 @@ export function Grid({
     selected: () => selected ?? new Set(),
     replace: (next) => onReplace?.(next),
   });
+  usePinchSize(ref);
   const columns = columnsFor(width, useGridSize());
-  const gap = 3;
+  const gap = 2;
   const cell = (width - gap * (columns - 1)) / columns;
 
   const groups = useMemo(() => days ?? daysOf(items), [days, items]);
@@ -201,7 +203,8 @@ export function Grid({
                 <h2 className={styles.dayTitle}>{row.label}</h2>
                 {onSelectDay && ids.length > 0 && (dayActions === "always" || selecting) && (
                   <button type="button" className={styles.dayAction} onClick={() => onSelectDay(ids)}>
-                    {ids.every((id) => selected?.has(id)) ? "Quitar el día" : "Seleccionar el día"}
+                    {ids.every((id) => selected?.has(id)) ? "Quitar" : "Seleccionar"}{" "}
+                    <span className={styles.dayActionRest}>el día</span>
                   </button>
                 )}
               </div>

@@ -3,9 +3,10 @@ import { useSearchParams } from "react-router";
 
 import { api } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, isOwner, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, PageTitle } from "../../design-system/components/Card";
+import { Alert } from "../../design-system/components/Card";
 import { Dialog } from "../../design-system/components/Dialog";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { TextField } from "../../design-system/components/Field";

@@ -28,6 +28,8 @@ interface CarreteAndroid {
   setDark?: (dark: boolean) => void;
   update?: () => void;
   signedOut?: () => void;
+  /** La sesión web ya no vale: la app abre otra o, si el móvil se ha desconectado, pide entrar. */
+  reconnect?: () => void;
 }
 
 /** La cola de la app. ``waiting``: por qué no está subiendo ahora. */

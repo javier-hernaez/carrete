@@ -1,7 +1,12 @@
 import { useState } from "react";
 
 import type { AssetItem } from "../../api/client";
+import { useBackHandler } from "../../app/back";
 import { Button } from "../../design-system/components/Button";
+import { ActionButton, ActionRow } from "../../design-system/components/ActionButton";
+import { Dialog } from "../../design-system/components/Dialog";
+import { IconButton } from "../../design-system/components/IconButton";
+import { Menu, MenuItem } from "../../design-system/components/Menu";
 import { downloadSelection } from "../export/download";
 import { useAssetActions } from "../photos/actions";
 import { canShareMedia, shareMedia } from "../share/shareMedia";
@@ -17,7 +22,9 @@ interface SelectionBarProps {
   items: AssetItem[];
   onClear: () => void;
   onSelectAll: () => void;
-  /** Acciones de la vista (p. ej. «Quitar del álbum» o «Recuperar»). Si se dan, sustituyen a las normales. */
+  /** Dentro de un álbum se puede además quitar de él. */
+  albumId?: string | undefined;
+  /** Con ``hideStandard``, las acciones de la vista (p. ej. «Recuperar») en vez de las normales. */
   extra?: ((actions: ReturnType<typeof useAssetActions>, ids: string[]) => React.ReactNode) | undefined;
   hideStandard?: boolean | undefined;
 }
@@ -29,13 +36,19 @@ export function SelectionBar({
   items,
   onClear,
   onSelectAll,
+  albumId,
   extra,
   hideStandard,
 }: SelectionBarProps) {
   const actions = useAssetActions(spaceId);
-  const [dialog, setDialog] = useState<"album" | "tags" | "date" | "place" | null>(null);
+  useBackHandler(onClear);
+  const [dialog, setDialog] = useState<"album" | "tags" | "date" | "place" | "more" | null>(null);
   const done = (promise: Promise<unknown>) => {
     void promise.then(onClear);
+  };
+  const run = (action: () => void) => () => {
+    setDialog(null);
+    action();
   };
   const allFavorite = ids.every((id) => items.find((i) => i.id === id)?.is_favorite);
   return (
@@ -48,58 +61,62 @@ export function SelectionBar({
         aria-label="Acciones sobre la selección"
         data-selection-bar=""
       >
-        <span className={styles.count} aria-live="polite">
-          {ids.length} {ids.length === 1 ? "seleccionada" : "seleccionadas"}
-        </span>
-        <div className={styles.actions}>
-          {!hideStandard && (
-            <>
-              <Button variant="ghost" onClick={() => done(actions.review(ids, "kept"))}>
-                Vale
-              </Button>
-              <Button variant="ghost" onClick={() => done(actions.review(ids, "discarded"))}>
-                Descartar
-              </Button>
-              <Button variant="ghost" onClick={() => done(actions.favorite(ids, !allFavorite))}>
-                {allFavorite ? "Quitar ★" : "Favorita ★"}
-              </Button>
-              <Button variant="ghost" onClick={() => setDialog("tags")}>
-                Etiquetas…
-              </Button>
-              <Button variant="ghost" onClick={() => setDialog("album")}>
-                Álbum…
-              </Button>
-              <Button variant="ghost" onClick={() => setDialog("date")}>
-                Fecha…
-              </Button>
-              <Button variant="ghost" onClick={() => setDialog("place")}>
-                Lugar…
-              </Button>
-              {canShareMedia() && (
-                <Button
-                  variant="ghost"
-                  onClick={() => void shareMedia(items.filter((i) => ids.includes(i.id)))}
-                >
-                  Compartir…
-                </Button>
-              )}
-              <Button variant="ghost" onClick={() => done(downloadSelection(spaceId, ids))}>
-                Descargar
-              </Button>
-              <Button variant="ghost" onClick={() => done(actions.trash(ids))}>
-                Eliminar
-              </Button>
-            </>
-          )}
-          {extra?.(actions, ids)}
+        <div className={styles.top}>
+          <IconButton icon="close" label="Cancelar" onClick={onClear} />
+          <span className={styles.count} aria-live="polite">
+            {ids.length} {ids.length === 1 ? "seleccionada" : "seleccionadas"}
+          </span>
+          <Button variant="ghost" onClick={onSelectAll}>
+            Todas
+          </Button>
         </div>
-        <span className={styles.spacer} />
-        <Button variant="ghost" onClick={onSelectAll}>
-          Todas
-        </Button>
-        <Button variant="secondary" onClick={onClear}>
-          Cancelar
-        </Button>
+        {hideStandard ? (
+          <div className={styles.own}>{extra?.(actions, ids)}</div>
+        ) : (
+          <ActionRow>
+            <ActionButton icon="check" label="Vale" onClick={() => done(actions.review(ids, "kept"))} />
+            <ActionButton
+              icon="close"
+              label="Descartar"
+              onClick={() => done(actions.review(ids, "discarded"))}
+            />
+            <ActionButton icon="albums" label="Álbum" onClick={() => setDialog("album")} />
+            <ActionButton icon="tag" label="Etiquetas" onClick={() => setDialog("tags")} />
+            <ActionButton icon="trash" label="Eliminar" onClick={() => done(actions.trash(ids))} />
+            <ActionButton icon="more" label="Más" onClick={() => setDialog("more")} />
+          </ActionRow>
+        )}
+        {dialog === "more" && (
+          <Dialog title="Más acciones" onClose={() => setDialog(null)} light>
+            <Menu>
+              <MenuItem icon="star" onClick={run(() => done(actions.favorite(ids, !allFavorite)))}>
+                {allFavorite ? "Quitar de favoritas" : "Marcar como favoritas"}
+              </MenuItem>
+              {canShareMedia() && (
+                <MenuItem
+                  icon="share"
+                  onClick={run(() => void shareMedia(items.filter((i) => ids.includes(i.id))))}
+                >
+                  Compartir con otra app
+                </MenuItem>
+              )}
+              <MenuItem icon="export" onClick={run(() => done(downloadSelection(spaceId, ids)))}>
+                Descargar
+              </MenuItem>
+              <MenuItem icon="calendar" onClick={() => setDialog("date")}>
+                Cambiar la fecha
+              </MenuItem>
+              <MenuItem icon="map" onClick={() => setDialog("place")}>
+                Poner el lugar
+              </MenuItem>
+              {albumId && (
+                <MenuItem icon="remove" onClick={run(() => done(actions.removeFromAlbum(ids, albumId)))}>
+                  Quitar del álbum
+                </MenuItem>
+              )}
+            </Menu>
+          </Dialog>
+        )}
         {dialog === "album" && (
           <AlbumPicker
             spaceId={spaceId}

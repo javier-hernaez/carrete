@@ -1,18 +1,19 @@
-import { useSearchParams } from "react-router";
-
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import type { AssetItem } from "../../api/client";
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, useSession } from "../../app/session";
+import { SpaceSwitcher } from "../../app/SpaceSwitcher";
+import { Button } from "../../design-system/components/Button";
 import { Alert } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
+import { IconButton } from "../../design-system/components/IconButton";
 import { errorMessage } from "../../app/errors";
 import { t } from "../../i18n";
-import { readFilters, activeCount, withTags } from "./filters";
-import { FiltersBar } from "./FiltersBar";
-import { formatMonth } from "./format";
+import { activeCount, quickCount, readFilters, tagCount, withoutFilters, withTags } from "./filters";
+import { FiltersPanel } from "./FiltersPanel";
 import { Grid, type GridController } from "./Grid";
-import { GridSizeControl } from "./GridSizeControl";
 import { Memories } from "./Memories";
 import { hideToday, readHiddenDay, today, useMemories } from "./memories";
 import styles from "./photos.module.css";
@@ -23,6 +24,7 @@ import { SelectionBar } from "../selection/SelectionBar";
 import { useSelection } from "../selection/useSelection";
 import { Viewer } from "./Viewer";
 import { ViewerActions } from "./ViewerActions";
+import { ViewPanel } from "./ViewPanel";
 import { RandomPick } from "./RandomPick";
 import { useRandomPick } from "./random";
 import { TagFilter } from "../tags/TagFilter";
@@ -62,6 +64,8 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
   const memory = memories.data?.memories.find((m) => String(m.year) === params.get("recuerdo"));
   const memoryIndex = memory ? memory.items.findIndex((a) => a.id === viewing) : -1;
   const hasMemories = (memories.data?.memories.length ?? 0) > 0 && hiddenDay !== today();
+  const [panel, setPanel] = useState<"view" | "filters" | null>(null);
+  const { me } = useSession();
   const { ensure } = assets;
 
   // Con el visor abierto, las vecinas ya cargadas: pasar de foto no se queda en un hueco.
@@ -95,38 +99,42 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
   };
 
   const total = assets.total;
+  // Las etiquetas, los filtros rápidos y el buscador ya se ven puestos en la propia página.
+  const extra = activeCount(filters) - tagCount(filters) - quickCount(filters, me.id) - (filters.q ? 1 : 0);
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <p className={styles.count} aria-live="polite">
-          {total === undefined
-            ? ""
-            : `${total.toLocaleString("es")} ${total === 1 ? "elemento" : "elementos"}`}
-        </p>
-        <div className={styles.tools}>
-          <GridSizeControl />
-          {months.length > 1 && (
-            <label className={styles.jump}>
-              <span className="visually-hidden">Ir a</span>
-              <select
-                value=""
-                onChange={(e) => {
-                  const month = months[Number(e.target.value)];
-                  if (month) grid.current?.scrollToItem(month.first);
-                }}
-              >
-                <option value="">Ir a…</option>
-                {months.map((m, i) => (
-                  <option key={`${m.year}-${m.month}`} value={i}>
-                    {formatMonth(m.year, m.month)} ({m.count})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      </div>
+      <PageTitle
+        sub={
+          <span aria-live="polite">
+            {total === undefined
+              ? "\u00a0"
+              : `${total.toLocaleString("es")} ${total === 1 ? "elemento" : "elementos"}`}
+          </span>
+        }
+        actions={
+          <>
+            <IconButton icon="view" label="Vista y fechas" onClick={() => setPanel("view")} />
+            <IconButton
+              icon="filter"
+              label={extra > 0 ? `Filtros (${extra})` : "Filtros"}
+              badge={extra}
+              onClick={() => setPanel("filters")}
+            />
+          </>
+        }
+      >
+        <span className="visually-hidden">Fotos de</span> <SpaceSwitcher title />
+      </PageTitle>
       <SearchBox />
+      <div className={styles.chips}>
+        <QuickFilters />
+        <TagFilter
+          tags={tags.data ?? []}
+          selected={filters.etiquetas}
+          untagged={filters.sinEtiqueta}
+          onChange={(next) => setParams(withTags(params, next), { replace: true })}
+        />
+      </div>
       {unfiltered && memories.data && hasMemories && (
         <Memories
           data={memories.data}
@@ -149,20 +157,30 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
           }}
         />
       )}
-      <QuickFilters />
-      <TagFilter
-        tags={tags.data ?? []}
-        selected={filters.etiquetas}
-        untagged={filters.sinEtiqueta}
-        onChange={(next) => setParams(withTags(params, next), { replace: true })}
-      />
-      <FiltersBar quick />
       {assets.error && <Alert tone="danger">{errorMessage(assets.error)}</Alert>}
       {assets.isSuccess && total === 0 ? (
         activeCount(filters) > 0 ? (
-          <EmptyState title="Nada con estos filtros">Prueba a quitar alguno.</EmptyState>
+          <EmptyState
+            title="Nada con estos filtros"
+            action={
+              <Button onClick={() => setParams(withoutFilters(params), { replace: true })}>
+                Quitar los filtros
+              </Button>
+            }
+          />
         ) : (
-          <EmptyState title={t("photos.empty.title")}>{t("photos.empty.text")}</EmptyState>
+          <EmptyState
+            title={t("photos.empty.title")}
+            action={
+              editor && (
+                <Link to="/subir" className={styles.cta}>
+                  Subir las primeras
+                </Link>
+              )
+            }
+          >
+            {t("photos.empty.text")}
+          </EmptyState>
         )
       ) : (
         <Grid
@@ -179,6 +197,18 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
           controllerRef={grid}
         />
       )}
+      {panel === "view" && (
+        <ViewPanel
+          months={months}
+          onMonth={(first) => {
+            setPanel(null);
+            // Al cerrarse el panel la página recupera su sitio: el salto, después.
+            window.setTimeout(() => grid.current?.scrollToItem(first), 0);
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "filters" && <FiltersPanel total={total} onClose={() => setPanel(null)} />}
       {selection.selected.size > 0 && (
         <SelectionBar
           spaceId={spaceId}

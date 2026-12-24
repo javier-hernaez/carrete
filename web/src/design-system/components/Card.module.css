@@ -1,6 +1,5 @@
 .card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--color-card);
   border-radius: var(--radius-lg);
   margin-bottom: var(--space-4);
 }
@@ -28,7 +27,7 @@
 .alert {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid transparent;
   background: var(--color-surface-2);
   font-size: var(--text-sm);
 }
@@ -55,16 +54,46 @@
   background: var(--color-surface);
 }
 
-.pageTitle {
+/* Tarjeta plegada: solo su título y un resumen, para que la página se recorra de un vistazo. */
+.fold > summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  list-style: none;
+  cursor: pointer;
 }
 
-.h1 {
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.foldText {
+  flex: 1;
+  min-width: 0;
+}
+
+.foldText .title {
+  font-size: var(--text-md);
+}
+
+.foldSummary {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.fold > summary > svg {
+  flex: none;
+  color: var(--color-text-subtle);
+  transform: rotate(90deg);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.fold[open] > summary > svg {
+  transform: rotate(-90deg);
+}
+
+.fold > .body {
+  padding-top: var(--space-2);
 }
