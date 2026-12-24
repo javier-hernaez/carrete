@@ -1,26 +1,30 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 import type { AssetItem } from "../../api/client";
+import { ActionButton, ActionRow } from "../../design-system/components/ActionButton";
+import { Dialog } from "../../design-system/components/Dialog";
+import type { IconName } from "../../design-system/components/Icon";
+import { Menu, MenuItem } from "../../design-system/components/Menu";
 import { AlbumPicker } from "../selection/AlbumPicker";
 import { DateDialog } from "../selection/DateDialog";
 import { TagPicker } from "../tags/TagPicker";
 import { useAssetActions } from "./actions";
-import styles from "./viewer.module.css";
 
 /** Botones de organizar dentro del visor. */
 export function ViewerActions({
   spaceId,
   asset,
   onRemoved,
-  extra,
+  extra = [],
 }: {
   spaceId: string;
   asset: AssetItem;
   onRemoved: () => void;
-  extra?: React.ReactNode;
+  /** Lo propio de la vista (portada, quitar del álbum), dentro de «Más». */
+  extra?: { icon: IconName; label: string; run: () => void }[];
 }) {
   const actions = useAssetActions(spaceId);
-  const [dialog, setDialog] = useState<"album" | "tags" | "date" | null>(null);
+  const [dialog, setDialog] = useState<"album" | "tags" | "date" | "more" | null>(null);
   const ids = [asset.id];
   const tagIds = asset.tag_ids ?? [];
   const keep = () => void actions.review(ids, asset.review_state === "kept" ? "pending" : "kept");
@@ -57,53 +61,61 @@ export function ViewerActions({
       window.removeEventListener("keydown", handler);
     };
   }, []);
+  const run = (action: () => void) => () => {
+    setDialog(null);
+    action();
+  };
   return (
     <>
-      <button
-        type="button"
-        className={styles.action}
-        aria-pressed={asset.review_state === "kept"}
-        onClick={keep}
-        title="Vale (V)"
-      >
-        ✓ Vale
-      </button>
-      <button
-        type="button"
-        className={styles.action}
-        aria-pressed={asset.review_state === "discarded"}
-        onClick={discard}
-        title="No vale (X)"
-      >
-        ✕ No vale
-      </button>
-      <button
-        type="button"
-        className={styles.action}
-        aria-pressed={asset.is_favorite}
-        onClick={favorite}
-        title="Favorita (F)"
-      >
-        ★ Favorita
-      </button>
-      <button
-        type="button"
-        className={styles.action}
-        aria-pressed={tagIds.length > 0}
-        onClick={() => setDialog("tags")}
-      >
-        {tagIds.length > 0 ? `Etiquetas (${tagIds.length})` : "Etiquetas…"}
-      </button>
-      <button type="button" className={styles.action} onClick={() => setDialog("album")}>
-        Álbum…
-      </button>
-      <button type="button" className={styles.action} onClick={() => setDialog("date")}>
-        Fecha…
-      </button>
-      {extra}
-      <button type="button" className={styles.action} onClick={trash} title="Eliminar (Supr)">
-        Eliminar
-      </button>
+      <ActionRow>
+        <ActionButton
+          icon="check"
+          label="Vale"
+          aria-pressed={asset.review_state === "kept"}
+          onClick={keep}
+          title="Vale (V)"
+        />
+        <ActionButton
+          icon="close"
+          label="No vale"
+          aria-pressed={asset.review_state === "discarded"}
+          onClick={discard}
+          title="No vale (X)"
+        />
+        <ActionButton
+          icon="star"
+          label="Favorita"
+          aria-pressed={asset.is_favorite}
+          onClick={favorite}
+          title="Favorita (F)"
+        />
+        <ActionButton icon="albums" label="Álbum" onClick={() => setDialog("album")} title="Álbum (A)" />
+        <ActionButton
+          icon="tag"
+          label="Etiquetas"
+          count={tagIds.length}
+          onClick={() => setDialog("tags")}
+          title="Etiquetas (E)"
+        />
+        <ActionButton icon="more" label="Más" onClick={() => setDialog("more")} />
+      </ActionRow>
+      {dialog === "more" && (
+        <Dialog title="Más acciones" onClose={() => setDialog(null)} light>
+          <Menu>
+            <MenuItem icon="calendar" onClick={() => setDialog("date")}>
+              Cambiar la fecha
+            </MenuItem>
+            {extra.map((e) => (
+              <MenuItem key={e.label} icon={e.icon} onClick={run(e.run)}>
+                {e.label}
+              </MenuItem>
+            ))}
+            <MenuItem icon="trash" danger onClick={run(trash)}>
+              Eliminar
+            </MenuItem>
+          </Menu>
+        </Dialog>
+      )}
       {dialog === "album" && (
         <AlbumPicker
           spaceId={spaceId}

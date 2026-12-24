@@ -6,6 +6,8 @@
   flex-direction: column;
   background: var(--color-viewer-bg);
   color: var(--color-viewer-text);
+  /* Siempre oscuro: el foco y los números, con los colores del tema oscuro. */
+  --color-focus: #ffd15c;
 }
 
 .toolbar {
@@ -13,13 +15,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  padding-top: calc(var(--space-2) + env(safe-area-inset-top));
+  padding: var(--space-1) var(--space-1);
+  padding-top: calc(var(--space-1) + env(safe-area-inset-top));
 }
 
 .toolGroup {
   display: flex;
-  gap: var(--space-1);
+  flex: none;
 }
 
 .tool {
@@ -36,38 +38,46 @@
   cursor: pointer;
 }
 
-.tool {
-  position: relative;
-}
-
-.toolBadge {
-  position: absolute;
-  top: 2px;
-  right: 0;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: var(--radius-full);
-  background: #f0954f;
-  color: #1a120c;
-  font-size: 11px;
-  font-weight: var(--weight-semibold);
-  line-height: 18px;
-  text-align: center;
-}
-
-.toolBadge::after {
-  content: attr(data-count);
-}
-
 .tool:hover,
 .tool[aria-pressed="true"] {
   background: rgb(255 255 255 / 12%);
 }
 
 .position {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: #b2b2b9;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.when {
+  overflow: hidden;
+  color: var(--color-viewer-text);
   font-size: var(--text-sm);
-  opacity: 0.8;
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when::first-letter {
+  text-transform: uppercase;
+}
+
+.closeIcon {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .closeIcon {
+    display: block;
+  }
+
+  .backIcon {
+    display: none;
+  }
 }
 
 .stage {
@@ -105,13 +115,18 @@
   border: 0;
   border-radius: var(--radius-md);
   background: rgb(0 0 0 / 35%);
+  display: grid;
+  place-items: center;
   color: inherit;
-  font-size: 36px;
   cursor: pointer;
 }
 
 .prev {
   left: var(--space-2);
+}
+
+.prev svg {
+  transform: rotate(180deg);
 }
 
 .next {
@@ -125,12 +140,21 @@
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  padding: var(--space-2);
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.toolbar,
+.actions {
+  transition: opacity var(--duration-normal) var(--ease-out);
+}
+
+/* Solo la foto. Con el foco del teclado dentro, los botones se quedan. */
+.viewer[data-bare] .toolbar:not(:has(:focus-visible)),
+.viewer[data-bare] .actions:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* En el móvil el panel ocupa el sitio de los botones y la foto se encoge para verse entera. */
@@ -139,13 +163,16 @@
   max-height: 50vh;
   overflow-y: auto;
   padding: var(--space-4) var(--space-5);
-  background: rgb(20 18 16);
-  border-top: 1px solid rgb(255 255 255 / 12%);
+  background: #161618;
 }
 
 @media (max-width: 899px) {
   .viewer[data-info] .actions {
     display: none;
+  }
+
+  .info {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 }
 
@@ -188,26 +215,6 @@
   color: #e7b85a;
 }
 
-.action {
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.action:hover {
-  background: rgb(255 255 255 / 10%);
-}
-
-.action[aria-pressed="true"] {
-  border-color: #f0954f;
-  background: rgb(240 149 79 / 25%);
-}
-
 .description {
   width: 100%;
   min-height: 4rem;
@@ -244,7 +251,7 @@
 }
 
 .description::placeholder {
-  color: rgb(242 238 232 / 70%);
+  color: rgb(245 245 246 / 70%);
 }
 
 .description {

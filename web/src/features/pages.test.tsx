@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -65,6 +65,7 @@ describe("ajustes", () => {
 describe("espacio", () => {
   it("gestiona miembros e invitaciones", async () => {
     let invited = false;
+    let removed = false;
     mockApi({
       [`/api/v1/spaces/${SPACE_A}/members`]: [
         { user_id: "u1", username: "javier", display_name: "Javier", role: "owner", is_you: true },
@@ -83,6 +84,9 @@ describe("espacio", () => {
         };
       },
       [`PATCH /api/v1/spaces/${SPACE_A}/members/u2`]: undefined,
+      [`DELETE /api/v1/spaces/${SPACE_A}/members/u2`]: () => {
+        removed = true;
+      },
       "DELETE /api/v1/invitations/i1": undefined,
       [`PATCH /api/v1/spaces/${SPACE_A}`]: {
         id: SPACE_A,
@@ -95,13 +99,19 @@ describe("espacio", () => {
     });
     const user = userEvent.setup();
     renderAt("/espacio");
-    expect(await screen.findByRole("heading", { name: "Espacio «Pareja»" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Espacio y miembros" })).toBeInTheDocument();
     expect(await screen.findByText("Lucía")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Rol de Lucía"), "viewer");
     await user.selectOptions(screen.getByLabelText("Rol"), "viewer");
     await user.click(screen.getByRole("button", { name: "Crear enlace" }));
     expect(await screen.findByText("https://x/invitacion/abc")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Anular" }));
+    // Quitar a alguien pregunta antes: volver a entrar exige otra invitación
+    await user.click(screen.getByRole("button", { name: "Quitar" }));
+    const confirm = await screen.findByRole("dialog", { name: "Quitar a Lucía" });
+    expect(removed).toBe(false);
+    await user.click(within(confirm).getByRole("button", { name: "Quitar" }));
+    await waitFor(() => expect(removed).toBe(true));
     await user.clear(screen.getByLabelText("Nombre del espacio"));
     await user.type(screen.getByLabelText("Nombre del espacio"), "Nosotros");
     await user.click(screen.getAllByRole("button", { name: "Guardar" })[0]!);

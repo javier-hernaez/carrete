@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Desbloquear la app con la huella (o la cara) si se activa el bloqueo. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Copia automática de la galería: solo se piden al activarla. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Instalar una versión nueva de la propia app, bajada del servidor. Android pide confirmarlo. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".CarreteApp"
@@ -29,12 +36,16 @@
         <!-- nosemgrep: java.android.security.exported_activity.exported_activity -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:exported="true">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden"
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- El QR de Ajustes → App para el móvil abre «carrete:https://…» con la dirección ya puesta.
@@ -57,6 +68,7 @@
         <!-- nosemgrep: java.android.security.exported_activity.exported_activity -->
         <activity
             android:name=".ShareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden"
             android:exported="true"
             android:label="@string/share_label"
             android:theme="@style/Theme.Carrete.Dialog">
@@ -68,6 +80,17 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <!-- Presta a otra app lo que se comparte con ella, y al instalador la versión nueva. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.ficheros"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/ficheros" />
+        </provider>
 
         <!-- WorkManager en primer plano para la cola de subida (Android 14 exige el tipo). -->
         <service

@@ -4,8 +4,9 @@ import { Link } from "react-router";
 
 import { api } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { useSession } from "../../app/session";
-import { Alert, Card, PageTitle } from "../../design-system/components/Card";
+import { Alert, Card } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { formatBytes, formatDuration } from "../photos/format";
 import styles from "./stats.module.css";

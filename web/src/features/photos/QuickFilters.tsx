@@ -39,6 +39,16 @@ export function QuickFilters() {
       >
         Subidas por mí
       </button>
+      {filters.zona && (
+        <button
+          type="button"
+          className={cx(tagStyles.chip, tagStyles.chipOn)}
+          aria-pressed="true"
+          onClick={() => set("zona", "")}
+        >
+          Zona del mapa
+        </button>
+      )}
     </div>
   );
 }

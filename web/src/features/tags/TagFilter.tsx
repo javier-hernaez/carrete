@@ -28,14 +28,15 @@ export function TagFilter({
   const any = selected.length > 0 || untagged;
   return (
     <div className={styles.filter} role="group" aria-label={label}>
-      <button
-        type="button"
-        className={cx(styles.chip, !any && styles.chipOn)}
-        aria-pressed={!any}
-        onClick={() => onChange({ selected: [], untagged: false })}
-      >
-        Todas
-      </button>
+      {any && (
+        <button
+          type="button"
+          className={styles.chip}
+          onClick={() => onChange({ selected: [], untagged: false })}
+        >
+          Todas
+        </button>
+      )}
       {tags.map((tag) => (
         <button
           key={tag.id}

@@ -158,7 +158,7 @@ describe("dentro de la app Android", () => {
     await user.click(screen.getByRole("button", { name: "Elegir una carpeta" }));
     expect(photos).toEqual([SPACE_A]);
     expect(folders).toEqual([SPACE_A]);
-    expect(screen.getByText(/hasta 100 de cada vez/)).toBeInTheDocument();
+    expect(screen.getByText(/Hasta 100 fotos de cada vez/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Elegir ficheros o un .zip" })).toBeInTheDocument();
   });
 
@@ -184,7 +184,7 @@ describe("en el navegador de un móvil", () => {
       renderAt("/subir");
       expect(await screen.findByRole("button", { name: "Elegir fotos y vídeos" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Elegir una carpeta" })).not.toBeInTheDocument();
-      expect(screen.getByText(/usa la app de Android/)).toBeInTheDocument();
+      expect(screen.getByText(/Con la app de Android/)).toBeInTheDocument();
     } finally {
       ua.mockRestore();
     }

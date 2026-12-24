@@ -9,6 +9,21 @@ import android.os.Build
 import android.os.CancellationSignal
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.ViewModel
+
+/**
+ * Cómo está el bloqueo. Sobrevive a que Android recree la pantalla (al pasar a oscuro o a claro), pero no
+ * a que se cierre la app: entonces se vuelve a pedir la huella.
+ */
+class LockState : ViewModel() {
+    /** Ya se ha entrado una vez en esta sesión de la app. */
+    var opened = false
+    var locked = false
+    var leftAt: Long? = null
+
+    /** Recreada en mitad del bloqueo sigue bloqueada, aunque antes se hubiera entrado. */
+    fun shouldLockOnCreate(enabled: Boolean): Boolean = enabled && (!opened || locked)
+}
 
 /**
  * Bloqueo de la app con lo que ya protege el móvil: huella (o cara) y, si no, su PIN, patrón o

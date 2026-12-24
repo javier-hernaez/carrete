@@ -224,19 +224,21 @@ describe("línea temporal y visor", () => {
       "aria-pressed",
       "true",
     );
-    // Están a la vista: no cuentan como filtros escondidos en el desplegable.
-    expect(screen.getByText("Filtros")).toBeInTheDocument();
+    // Están a la vista: no cuentan como filtros escondidos en el panel.
+    expect(screen.getByRole("button", { name: "Filtros" })).toBeInTheDocument();
     await user.click(within(quick).getByRole("button", { name: "Sin álbum" }));
     await waitFor(() => expect(calls.at(-1)).not.toContain("no_album"));
 
-    await user.click(screen.getByText("Filtros"));
+    await user.click(screen.getByRole("button", { name: "Filtros" }));
     await user.selectOptions(screen.getByLabelText("Tipo"), "video");
     await waitFor(() => expect(calls.some((c) => c.includes("kind=video"))).toBe(true));
     await user.click(screen.getByLabelText("Solo favoritas"));
     await waitFor(() => expect(calls.some((c) => c.includes("favorite=true"))).toBe(true));
     await user.click(screen.getByRole("button", { name: "Quitar filtros" }));
     await waitFor(() => expect(calls.at(-1)).not.toContain("uploaded_by"));
-    await user.selectOptions(screen.getByLabelText("Ir a"), "enero 2022 (1)");
+    await user.click(screen.getByRole("button", { name: /^Ver/ }));
+    await user.click(screen.getByRole("button", { name: "Vista y fechas" }));
+    await user.click(screen.getByRole("button", { name: /enero 2022\s*1/i }));
     await waitFor(() => expect(scrolls).toHaveBeenCalled());
   });
 

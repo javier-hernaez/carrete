@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
 import type { AssetItem } from "../../api/client";
+import { useBackHandler } from "../../app/back";
+import { useDarkBars } from "../../app/theme";
 import { useWakeLock } from "../../app/useWakeLock";
+import { Icon } from "../../design-system/components/Icon";
+import { IconButton } from "../../design-system/components/IconButton";
+import { canShareMedia, shareMedia } from "../share/shareMedia";
+import { dayKey, formatDay } from "./format";
 import { InfoPanel } from "./InfoPanel";
 import { privateSource, type MediaSource } from "./source";
 import styles from "./viewer.module.css";
@@ -52,7 +58,13 @@ export function Viewer({
   const asset = items[index];
   const [info, setInfo] = useState(false);
   const [playing, setPlaying] = useState(autoPlay);
+  // Un toque deja solo la foto y otro devuelve los botones, como en la galería del móvil.
+  const [bare, setBare] = useState(false);
+  const tapTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(tapTimer.current), []);
   useWakeLock(playing);
+  useDarkBars();
+  useBackHandler(() => (playing ? setPlaying(false) : setInfo(false)), playing || info);
   // El zoom pertenece a una foto concreta: al cambiar de foto vuelve a 1 sin efectos extra.
   const [zoomState, setZoomState] = useState({ index, scale: 1, x: 0, y: 0 });
   const zoom = zoomState.index === index ? zoomState : { index, scale: 1, x: 0, y: 0 };
@@ -75,6 +87,8 @@ export function Viewer({
     scale: number;
     panX: number;
     panY: number;
+    /** Ha habido dos dedos: al levantarlos no se toma por un arrastre. */
+    pinched: boolean;
   } | null>(null);
   const lastTap = useRef(0);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -195,6 +209,7 @@ export function Viewer({
       scale: zoom.scale,
       panX: zoom.x,
       panY: zoom.y,
+      pinched: pts.length > 1,
     };
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -220,16 +235,29 @@ export function Viewer({
       if (!hideNav) go(dx < 0 ? 1 : -1);
       return;
     }
+    // Arrastrar la foto hacia abajo cierra, como en la galería del móvil. Con el ratón no: ahí se arrastra
+    // sin querer al hacer clic.
+    if (zoom.scale === 1 && !g.pinched && e.pointerType === "touch" && dy > 90 && dy > Math.abs(dx) * 1.5) {
+      if (playing) setPlaying(false);
+      else onClose();
+      return;
+    }
     if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       if (playing) {
         setPlaying(false);
         return;
       }
       const now = Date.now();
+      window.clearTimeout(tapTimer.current);
       if (now - lastTap.current < 300) {
         setZoom((z) => (z.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 }));
         lastTap.current = 0;
-      } else lastTap.current = now;
+      } else {
+        lastTap.current = now;
+        // Se espera por si es un doble toque. En un vídeo el toque es de sus mandos.
+        if (e.pointerType === "touch" && asset.kind !== "video")
+          tapTimer.current = window.setTimeout(() => setBare((v) => !v), 300);
+      }
     }
   };
 
@@ -242,6 +270,7 @@ export function Viewer({
       data-fullscreen=""
       data-playing={playing ? "" : undefined}
       data-info={info && !hideInfo && !playing ? "" : undefined}
+      data-bare={bare && !info ? "" : undefined}
     >
       <div className={styles.toolbar}>
         <button
@@ -251,22 +280,25 @@ export function Viewer({
           onClick={onClose}
           aria-label="Cerrar (Esc)"
         >
-          ✕
+          <Icon name="back" className={styles.backIcon} />
+          <Icon name="close" className={styles.closeIcon} />
         </button>
-        <span className={styles.position}>
-          {index + 1} de {items.length}
-        </span>
+        <div className={styles.position}>
+          <span className={styles.when}>{formatDay(dayKey(asset.taken_at))}</span>
+          <span>
+            {index + 1} de {items.length}
+          </span>
+        </div>
         <div className={styles.toolGroup}>
           {!hideNav && items.length > 1 && (
-            <button
-              type="button"
-              className={styles.tool}
-              onClick={() => setPlaying(true)}
-              aria-label="Pase de fotos (Espacio)"
-              title="Pase de fotos (Espacio)"
-            >
-              ▷
-            </button>
+            <IconButton icon="play" label="Pase de fotos (Espacio)" onClick={() => setPlaying(true)} />
+          )}
+          {source === privateSource && canShareMedia() && (
+            <IconButton
+              icon="share"
+              label="Compartir con otra app"
+              onClick={() => void shareMedia([asset])}
+            />
           )}
           {source.original && (
             <a
@@ -277,28 +309,21 @@ export function Viewer({
               title="Descargar el original (D)"
               data-download=""
             >
-              ⤓
+              <Icon name="export" />
             </a>
           )}
           {!hideInfo && (
-            <button
-              type="button"
-              className={styles.tool}
+            <IconButton
+              icon="info"
               onClick={() => setInfo((v) => !v)}
               aria-pressed={info}
-              aria-label={
+              label={
                 asset.comments
                   ? `Información y ${asset.comments} ${asset.comments === 1 ? "comentario" : "comentarios"} (I)`
                   : "Información (I)"
               }
-              title="Información y comentarios (I)"
-            >
-              ⓘ
-              {!!asset.comments && (
-                // El número lo pone el CSS: el nombre del botón ya lo dice con palabras.
-                <span className={styles.toolBadge} data-count={asset.comments} aria-hidden="true" />
-              )}
-            </button>
+              badge={asset.comments}
+            />
           )}
         </div>
       </div>
@@ -359,7 +384,7 @@ export function Viewer({
             onClick={() => go(-1)}
             aria-label="Anterior (←)"
           >
-            ‹
+            <Icon name="chevron" size={28} />
           </button>
         )}
         {!hideNav && index < items.length - 1 && (
@@ -369,7 +394,7 @@ export function Viewer({
             onClick={() => go(1)}
             aria-label="Siguiente (→)"
           >
-            ›
+            <Icon name="chevron" size={28} />
           </button>
         )}
       </div>

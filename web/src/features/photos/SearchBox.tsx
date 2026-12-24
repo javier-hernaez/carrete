@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { Icon } from "../../design-system/components/Icon";
 import styles from "./photos.module.css";
 
 const DELAY = 300;
@@ -55,11 +56,12 @@ export function SearchBox() {
 
   return (
     <search className={styles.search}>
+      <Icon name="search" size={20} />
       <input
         ref={input}
         type="search"
         aria-label="Buscar fotos"
-        placeholder="Buscar: «playa cádiz 2019», una persona, un álbum…"
+        placeholder="Buscar «playa cádiz 2019»"
         enterKeyHint="search"
         autoComplete="off"
         maxLength={100}

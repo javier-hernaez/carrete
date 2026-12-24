@@ -15,7 +15,7 @@ PY := docker run --rm -u $(UID_GID) -e HOME=/tmp -e RUFF_CACHE_DIR=/tmp/ruff -e 
 NODE := docker run --rm -u $(UID_GID) -e HOME=/tmp -e npm_config_cache=/tmp/npm -v $(CURDIR)/web:/web -w /web $(NODE_IMAGE)
 
 .PHONY: help dev-image test-db test-db-stop backend-lint backend-test web-install web-lint web-test \
-	openapi openapi-check check image up down logs dev
+	openapi openapi-check check image up down logs dev app-publish
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -62,6 +62,13 @@ image: ## Construye la imagen de producción
 	docker build -f deploy/Dockerfile --target runtime -t ghcr.io/javier-hernaez/carrete:latest \
 		--build-arg CARRETE_VERSION=$$(git rev-parse --short HEAD 2>/dev/null || echo dev) \
 		--build-arg FECHA_PAQUETES=$$(date -u +%F) .
+
+app-publish: ## Publica en Carrete el APK firmado de android/build.sh (sin reiniciar nada)
+	@test -f android/build/carrete.apk || { echo "Falta android/build/carrete.apk: ejecuta antes android/build.sh"; exit 1; }
+	@root=$$(sed -n 's/^CARRETE_ROOT=//p' deploy/.env) && test -n "$$root" && dir="$$root/datos/app-android" && mkdir -p "$$dir" \
+		&& cp android/build/carrete.apk "$$dir/.nuevo.apk" && mv "$$dir/.nuevo.apk" "$$dir/carrete.apk" \
+		&& cp android/build/carrete-apk.json "$$dir/.nuevo.json" && mv "$$dir/.nuevo.json" "$$dir/carrete-apk.json" \
+		&& echo "Publicada: $$(cat "$$dir/carrete-apk.json")"
 
 up: ## Arranca Carrete (deploy/docker-compose.yml)
 	cd deploy && docker compose up -d

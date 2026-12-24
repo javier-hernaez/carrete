@@ -8,68 +8,92 @@ import { Icon, type IconName } from "../design-system/components/Icon";
 import { cx } from "../design-system/cx";
 import { t, type MessageKey } from "../i18n";
 import styles from "./pages.module.css";
+import { PageTitle } from "./PageTitle";
 import { useSession } from "./session";
 import { ShortcutsDialog } from "./Shortcuts";
 
 interface MoreItem {
   label: MessageKey;
   icon: IconName;
-  to?: string;
-  adminOnly?: boolean;
+  to: string;
+  only?: "admin" | "map";
 }
 
-const MORE: MoreItem[] = [
-  { label: "more.tags", icon: "tag", to: "/etiquetas" },
-  { label: "more.duplicates", icon: "duplicates", to: "/repetidas" },
-  { label: "more.discarded", icon: "discarded", to: "/descartadas" },
-  { label: "more.trash", icon: "trash", to: "/papelera" },
-  { label: "more.export", icon: "export", to: "/exportar" },
-  { label: "more.activity", icon: "activity", to: "/actividad" },
-  { label: "more.stats", icon: "stats", to: "/estadisticas" },
-  { label: "more.space", icon: "albums", to: "/espacio" },
-  { label: "more.settings", icon: "settings", to: "/ajustes" },
-  { label: "more.admin", icon: "admin", to: "/admin", adminOnly: true },
+/** Por para qué sirven, no por orden de llegada: lo de ordenar, lo del grupo y lo de cada uno. */
+const GROUPS: { title: string; items: MoreItem[] }[] = [
+  {
+    title: "Ordenar",
+    items: [
+      { label: "nav.map", icon: "map", to: "/mapa", only: "map" },
+      { label: "more.tags", icon: "tag", to: "/etiquetas" },
+      { label: "more.duplicates", icon: "duplicates", to: "/repetidas" },
+      { label: "more.discarded", icon: "discarded", to: "/descartadas" },
+      { label: "more.trash", icon: "trash", to: "/papelera" },
+    ],
+  },
+  {
+    title: "Espacio",
+    items: [
+      { label: "more.space", icon: "people", to: "/espacio" },
+      { label: "more.activity", icon: "activity", to: "/actividad" },
+      { label: "more.stats", icon: "stats", to: "/estadisticas" },
+      { label: "more.export", icon: "export", to: "/exportar" },
+    ],
+  },
+  {
+    title: "Carrete",
+    items: [
+      { label: "more.settings", icon: "settings", to: "/ajustes" },
+      { label: "more.admin", icon: "admin", to: "/admin", only: "admin" },
+    ],
+  },
 ];
 
 export function MorePage() {
   const info = useQuery({ queryKey: ["info"], queryFn: api.info, staleTime: Infinity });
-  const { me } = useSession();
+  const { me, space } = useSession();
+  const counters = useQuery({
+    queryKey: ["counters", space?.id],
+    queryFn: () => api.counters(space?.id ?? ""),
+    enabled: !!space,
+  });
   const [shortcuts, setShortcuts] = useState(false);
+  const shown = (item: MoreItem) =>
+    item.only === "admin" ? me.is_admin : item.only === "map" ? info.data?.map_enabled === true : true;
+  const count = (item: MoreItem) => (item.to === "/repetidas" ? counters.data?.duplicates : undefined);
   return (
-    <section className={styles.more} aria-labelledby="more-title">
-      <h1 id="more-title" className={styles.title}>
-        {t("more.title")}
-      </h1>
-      <ul className={styles.list}>
-        {MORE.filter((item) => !item.adminOnly || me.is_admin).map((item) =>
-          item.to ? (
-            <li key={item.label}>
-              <Link to={item.to} className={cx(styles.item, styles.itemLink)}>
-                <Icon name={item.icon} />
-                <span className={styles.itemText}>{t(item.label)}</span>
-                <Icon name="chevron" size={20} />
-              </Link>
-            </li>
-          ) : (
-            <li key={item.label} className={styles.item}>
-              <Icon name={item.icon} />
-              <span className={styles.itemText}>{t(item.label)}</span>
-              <span className={styles.badge}>{t("more.soon")}</span>
-            </li>
-          ),
-        )}
-      </ul>
+    <div className={styles.more}>
+      <PageTitle>{t("more.title")}</PageTitle>
+      {GROUPS.map((group) => (
+        <section key={group.title} className={styles.group} aria-label={group.title}>
+          <h2 className={styles.groupTitle}>
+            {group.title === "Espacio" && space ? space.name : group.title}
+          </h2>
+          <ul className={styles.list}>
+            {group.items.filter(shown).map((item) => (
+              <li key={item.label}>
+                <Link to={item.to} className={cx(styles.item)}>
+                  <Icon name={item.icon} />
+                  <span className={styles.itemText}>{t(item.label)}</span>
+                  {!!count(item) && <span className={styles.badge}>{count(item)}</span>}
+                  <Icon name="chevron" size={18} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       <p className={cx(styles.version, styles.keysOnly)}>
         <button type="button" className={styles.linkButton} onClick={() => setShortcuts(true)}>
           Atajos de teclado
         </button>
       </p>
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
-      {info.data && <p className={styles.version}>{t("more.version", { version: info.data.version })}</p>}
       <p className={styles.version}>
+        {info.data && <>{t("more.version", { version: info.data.version })}. </>}
         Nombres de lugares: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).
       </p>
-    </section>
+    </div>
   );
 }
 

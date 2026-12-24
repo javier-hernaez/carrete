@@ -4,28 +4,14 @@ import { useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
+import { Dialog } from "../../design-system/components/Dialog";
 import { SelectField, TextField } from "../../design-system/components/Field";
-import { activeCount, quickCount, readFilters, tagCount } from "./filters";
+import { activeCount, readFilters, withoutFilters } from "./filters";
 import styles from "./photos.module.css";
 
-const KEYS = [
-  "estado",
-  "fav",
-  "tipo",
-  "origen",
-  "persona",
-  "de",
-  "a",
-  "dudosa",
-  "sin-album",
-  "q",
-  "zona",
-  "etiqueta",
-  "sin-etiqueta",
-];
-
-export function FiltersBar({ hideState = false, quick = false }: { hideState?: boolean; quick?: boolean }) {
-  const { space, me } = useSession();
+/** Los filtros que no están a la vista en la página. Se aplican al momento, con el panel abierto. */
+export function FiltersPanel({ total, onClose }: { total: number | undefined; onClose: () => void }) {
+  const { space } = useSession();
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   const members = useQuery({
@@ -41,28 +27,21 @@ export function FiltersBar({ hideState = false, quick = false }: { hideState?: b
     next.delete("desde");
     setParams(next, { replace: true });
   };
-  const count = activeCount(filters);
-  // Las etiquetas (y, en Fotos, los filtros rápidos y el buscador) están fuera del desplegable: no
-  // hace falta abrirlo por ellos.
-  const hidden = count - tagCount(filters) - (quick ? quickCount(filters, me.id) + (filters.q ? 1 : 0) : 0);
   return (
-    <details className={styles.filters} open={hidden > 0}>
-      <summary className={styles.filtersSummary}>Filtros{hidden ? ` (${hidden})` : ""}</summary>
+    <Dialog title="Filtros" onClose={onClose} light>
       <div className={styles.filtersBody}>
-        {!hideState && (
-          <SelectField
-            label="Estado"
-            value={filters.estado}
-            onChange={(e) => set("estado", e.target.value)}
-            options={[
-              { value: "", label: "Sin descartadas" },
-              { value: "pendiente", label: "Sin revisar" },
-              { value: "vale", label: "Valen" },
-              { value: "descartada", label: "Descartadas" },
-              { value: "todas", label: "Todas" },
-            ]}
-          />
-        )}
+        <SelectField
+          label="Estado"
+          value={filters.estado}
+          onChange={(e) => set("estado", e.target.value)}
+          options={[
+            { value: "", label: "Sin descartadas" },
+            { value: "pendiente", label: "Sin revisar" },
+            { value: "vale", label: "Valen" },
+            { value: "descartada", label: "Descartadas" },
+            { value: "todas", label: "Todas" },
+          ]}
+        />
         <SelectField
           label="Tipo"
           value={filters.tipo}
@@ -96,15 +75,6 @@ export function FiltersBar({ hideState = false, quick = false }: { hideState?: b
         />
         <TextField label="Desde" type="date" value={filters.de} onChange={(e) => set("de", e.target.value)} />
         <TextField label="Hasta" type="date" value={filters.a} onChange={(e) => set("a", e.target.value)} />
-        {!quick && (
-          <TextField
-            label="Buscar"
-            type="search"
-            placeholder="Nombre o descripción"
-            value={filters.q}
-            onChange={(e) => set("q", e.target.value)}
-          />
-        )}
         <label className={styles.check}>
           <input
             type="checkbox"
@@ -129,26 +99,19 @@ export function FiltersBar({ hideState = false, quick = false }: { hideState?: b
           />{" "}
           Sin álbum
         </label>
-        {filters.zona && (
-          <label className={styles.check}>
-            <input type="checkbox" checked onChange={() => set("zona", "")} /> Solo la zona elegida en el mapa
-          </label>
-        )}
-        {count > 0 && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              KEYS.forEach((k) => {
-                next.delete(k);
-              });
-              setParams(next, { replace: true });
-            }}
-          >
+      </div>
+      <div className={styles.panelActions}>
+        {activeCount(filters) > 0 && (
+          <Button variant="ghost" onClick={() => setParams(withoutFilters(params), { replace: true })}>
             Quitar filtros
           </Button>
         )}
+        <Button variant="primary" onClick={onClose}>
+          {total === undefined
+            ? "Ver"
+            : `Ver ${total.toLocaleString("es")} ${total === 1 ? "elemento" : "elementos"}`}
+        </Button>
       </div>
-    </details>
+    </Dialog>
   );
 }

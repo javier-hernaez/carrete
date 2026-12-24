@@ -17,15 +17,20 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { api, type AssetItem } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, isOwner, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
 import { Alert } from "../../design-system/components/Card";
 import { Dialog } from "../../design-system/components/Dialog";
 import { EmptyState } from "../../design-system/components/EmptyState";
+import { TextField } from "../../design-system/components/Field";
+import { IconButton } from "../../design-system/components/IconButton";
+import { Menu, MenuItem } from "../../design-system/components/Menu";
+import { cx } from "../../design-system/cx";
 import { useAssetActions } from "../photos/actions";
 import { readFilters, tagCount, toApiParams, withTags } from "../photos/filters";
 import { Grid } from "../photos/Grid";
@@ -98,8 +103,7 @@ function AlbumDetail({
   const ids = useMemo(() => items.map((i) => i.id), [items]);
   const selection = useSelection(ids);
   const actions = useAssetActions(spaceId);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [panel, setPanel] = useState<"share" | "more" | "edit" | "delete" | null>(null);
   const [autoPlay, setAutoPlay] = useState(false);
   const refresh = () =>
     Promise.all([
@@ -130,77 +134,40 @@ function AlbumDetail({
   if (album.isError) return <EmptyState title="Este álbum no existe" />;
   const a = album.data;
   if (!a) return null;
+  const dated = !!a.first || a.shared;
   return (
     <div className={styles.detail}>
-      <div className={styles.head}>
-        {editor ? (
-          <input
-            className={styles.title}
-            defaultValue={a.name}
-            key={a.name}
-            aria-label="Nombre del álbum"
-            onBlur={(e) => {
-              if (e.target.value.trim() && e.target.value !== a.name) update.mutate({ name: e.target.value });
-            }}
-          />
-        ) : (
-          <h1 className={styles.title}>{a.name}</h1>
-        )}
-        <p className={styles.muted}>
-          {a.count} {a.count === 1 ? "elemento" : "elementos"}
-          {a.first && ` · ${albumRange(a.first, a.last)}`}
-          {a.shared && <span className={page.badge}>Con enlace público</span>}
-        </p>
-        <div className={styles.toolbarStart}>
-          {items.length > 1 && <Button onClick={() => open(0, true)}>Pase de fotos</Button>}
-          {owner && <Button onClick={() => setSharing(true)}>Compartir…</Button>}
-          <GridSizeControl />
+      <PageTitle
+        sub={`${a.count} ${a.count === 1 ? "elemento" : "elementos"}`}
+        actions={
+          <>
+            {items.length > 1 && (
+              <IconButton icon="play" label="Pase de fotos" onClick={() => open(0, true)} />
+            )}
+            {owner && <IconButton icon="share" label="Compartir…" onClick={() => setPanel("share")} />}
+            <IconButton icon="more" label="Más opciones del álbum" onClick={() => setPanel("more")} />
+          </>
+        }
+      >
+        {a.name}
+      </PageTitle>
+      {(dated || a.description) && (
+        <div className={styles.head}>
+          {dated && (
+            <p className={styles.muted}>
+              {a.first && albumRange(a.first, a.last)}
+              {a.shared && <span className={page.badge}>Con enlace público</span>}
+            </p>
+          )}
+          {a.description && <p className={styles.description}>{a.description}</p>}
         </div>
-        {editor ? (
-          <textarea
-            className={styles.description}
-            defaultValue={a.description ?? ""}
-            key={a.description ?? ""}
-            placeholder="Añade una descripción"
-            aria-label="Descripción del álbum"
-            onBlur={(e) => {
-              if (e.target.value !== (a.description ?? "")) update.mutate({ description: e.target.value });
-            }}
-          />
-        ) : (
-          a.description && <p>{a.description}</p>
-        )}
-        {editor && (
-          <div className={styles.toolbar}>
-            <div className={styles.segmented} role="radiogroup" aria-label="Orden">
-              <label>
-                <input
-                  type="radio"
-                  name="orden"
-                  checked={!manual}
-                  onChange={() => update.mutate({ sort_mode: "date" })}
-                />{" "}
-                Por fecha
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="orden"
-                  checked={manual}
-                  onChange={() => update.mutate({ sort_mode: "manual" })}
-                />{" "}
-                Manual
-              </label>
-            </div>
-          </div>
-        )}
-        {manual && editor && !filtered && (
-          <Alert>
-            Arrastra las fotos para ordenarlas (con teclado: Espacio para coger, flechas para mover, Espacio
-            para soltar).
-          </Alert>
-        )}
-      </div>
+      )}
+      {manual && editor && !filtered && items.length > 0 && (
+        <Alert>
+          Arrastra las fotos para ordenarlas (con teclado: Espacio para coger, flechas para mover, Espacio
+          para soltar).
+        </Alert>
+      )}
 
       <TagFilter
         label="Filtrar el álbum por etiqueta"
@@ -213,8 +180,15 @@ function AlbumDetail({
         filtered ? (
           <EmptyState title="Nada con estas etiquetas en este álbum">Prueba a quitar alguna.</EmptyState>
         ) : (
-          <EmptyState title="Este álbum está vacío">
-            En Fotos, mantén pulsada una foto para seleccionar varias y añádelas con «Álbum…».
+          <EmptyState
+            title="Este álbum está vacío"
+            action={
+              <Link to="/" className={cx(styles.cta)}>
+                Elegir fotos
+              </Link>
+            }
+          >
+            En Fotos, mantén pulsada una y desliza para marcar varias. Luego, «Álbum».
           </EmptyState>
         )
       ) : manual && editor && !filtered ? (
@@ -244,19 +218,6 @@ function AlbumDetail({
         />
       )}
 
-      {editor && (
-        // Eliminar el álbum queda apartado al final, dentro de un desplegable, para no darle sin querer.
-        <details className={styles.albumOptions}>
-          <summary>Más opciones del álbum</summary>
-          <p className={styles.muted}>
-            Eliminar el álbum no borra sus fotos: siguen en Fotos, con sus etiquetas.
-          </p>
-          <Button variant="danger" onClick={() => setConfirmDelete(true)}>
-            Eliminar el álbum…
-          </Button>
-        </details>
-      )}
-
       {selection.selected.size > 0 && (
         <SelectionBar
           spaceId={spaceId}
@@ -264,14 +225,7 @@ function AlbumDetail({
           items={items}
           onClear={selection.clear}
           onSelectAll={selection.selectAll}
-          extra={(act, selected) => (
-            <Button
-              variant="ghost"
-              onClick={() => void act.removeFromAlbum(selected, albumId).then(selection.clear)}
-            >
-              Quitar del álbum
-            </Button>
-          )}
+          albumId={albumId}
         />
       )}
       {index >= 0 && (
@@ -287,50 +241,83 @@ function AlbumDetail({
                 spaceId={spaceId}
                 asset={asset}
                 onRemoved={close}
-                extra={
-                  <>
-                    <button
-                      type="button"
-                      className={styles.viewerAction}
-                      onClick={() =>
-                        update.mutate(
-                          { cover_asset_id: asset.id },
-                          { onSuccess: () => showToast("Portada cambiada") },
-                        )
-                      }
-                    >
-                      Usar de portada
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.viewerAction}
-                      onClick={() => {
-                        close();
-                        void actions.removeFromAlbum([asset.id], albumId);
-                      }}
-                    >
-                      Quitar del álbum
-                    </button>
-                  </>
-                }
+                extra={[
+                  {
+                    icon: "image",
+                    label: "Usar de portada",
+                    run: () =>
+                      update.mutate(
+                        { cover_asset_id: asset.id },
+                        { onSuccess: () => showToast("Portada cambiada") },
+                      ),
+                  },
+                  {
+                    icon: "remove",
+                    label: "Quitar del álbum",
+                    run: () => {
+                      close();
+                      void actions.removeFromAlbum([asset.id], albumId);
+                    },
+                  },
+                ]}
               />
             ) : null
           }
         />
       )}
-      {sharing && (
-        <ShareDialog
-          spaceId={spaceId}
-          albumId={albumId}
-          albumName={a.name}
-          onClose={() => setSharing(false)}
+      {panel === "share" && (
+        <ShareDialog spaceId={spaceId} albumId={albumId} albumName={a.name} onClose={() => setPanel(null)} />
+      )}
+      {panel === "more" && (
+        <Dialog title={a.name} onClose={() => setPanel(null)} light>
+          <h3 className={styles.panelTitle}>Miniaturas</h3>
+          <GridSizeControl />
+          {editor && (
+            <>
+              <h3 className={styles.panelTitle}>Orden</h3>
+              <div className={styles.segmented} role="radiogroup" aria-label="Orden">
+                {ORDERS.map(({ mode, label }) => (
+                  <label key={mode}>
+                    <input
+                      type="radio"
+                      name="orden"
+                      checked={a.sort_mode === mode}
+                      onChange={() => update.mutate({ sort_mode: mode })}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <div className={styles.panelMenu}>
+                <Menu>
+                  <MenuItem icon="edit" onClick={() => setPanel("edit")}>
+                    Cambiar el nombre o la descripción
+                  </MenuItem>
+                  <MenuItem icon="trash" danger onClick={() => setPanel("delete")}>
+                    Eliminar el álbum…
+                  </MenuItem>
+                </Menu>
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
+      {panel === "edit" && (
+        <EditDialog
+          name={a.name}
+          description={a.description ?? ""}
+          onClose={() => setPanel(null)}
+          onSave={(body) => {
+            setPanel(null);
+            update.mutate(body);
+          }}
         />
       )}
-      {confirmDelete && (
-        <Dialog title="Eliminar el álbum" onClose={() => setConfirmDelete(false)}>
+      {panel === "delete" && (
+        <Dialog title="Eliminar el álbum" onClose={() => setPanel(null)}>
           <p>Se elimina el álbum «{a.name}». Sus fotos no se borran: siguen en la línea temporal.</p>
           <div className={styles.dialogButtons}>
-            <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
+            <Button variant="secondary" onClick={() => setPanel(null)}>
               Cancelar
             </Button>
             <Button
@@ -349,6 +336,54 @@ function AlbumDetail({
         </Dialog>
       )}
     </div>
+  );
+}
+
+const ORDERS = [
+  { mode: "date", label: "Por fecha" },
+  { mode: "manual", label: "A mano" },
+] as const;
+
+function EditDialog({
+  name,
+  description,
+  onSave,
+  onClose,
+}: {
+  name: string;
+  description: string;
+  onSave: (body: { name: string; description: string }) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState({ name, description });
+  return (
+    <Dialog title="Editar el álbum" onClose={onClose}>
+      <form
+        className={styles.create}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ name: draft.name.trim(), description: draft.description.trim() });
+        }}
+      >
+        <TextField
+          label="Nombre del álbum"
+          value={draft.name}
+          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+          required
+        />
+        <label className={styles.descriptionField}>
+          Descripción
+          <textarea
+            rows={3}
+            value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+          />
+        </label>
+        <Button type="submit" variant="primary" disabled={!draft.name.trim()}>
+          Guardar
+        </Button>
+      </form>
+    </Dialog>
   );
 }
 

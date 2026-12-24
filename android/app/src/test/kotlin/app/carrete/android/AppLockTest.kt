@@ -22,6 +22,21 @@ class AppLockTest {
     }
 
     @Test
+    fun changingTheThemeDoesNotAskAgain() {
+        val state = LockState()
+        assertTrue(state.shouldLockOnCreate(enabled = true))
+        state.opened = true
+        assertFalse(state.shouldLockOnCreate(enabled = true))
+    }
+
+    @Test
+    fun changingTheThemeWhileLockedDoesNotUnlock() {
+        val state = LockState().apply { opened = true; locked = true }
+        assertTrue(state.shouldLockOnCreate(enabled = true))
+        assertFalse(state.shouldLockOnCreate(enabled = false))
+    }
+
+    @Test
     fun locksWhenItIsUnknownWhenTheAppWasLeft() {
         assertTrue(AppLock.shouldLockOnReturn(enabled = true, leftAt = null, now = 5))
     }

@@ -50,9 +50,10 @@
   margin-left: var(--space-2);
   padding: 1px var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--color-accent-soft);
-  color: var(--color-text);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .inline {
@@ -68,7 +69,7 @@
   word-break: break-all;
   user-select: all;
   padding: var(--space-3);
-  background: var(--color-surface-2);
+  background: var(--color-surface);
   border-radius: var(--radius-md);
 }
 
@@ -134,8 +135,129 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-accent);
+  color: var(--color-link);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: var(--weight-medium);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+}
+
+.choice input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-accent);
+}
+
+.choice .grow {
+  overflow-wrap: anywhere;
+}
+
+/* Interruptor: el texto a la izquierda y el mando a la derecha, como en los ajustes del móvil. */
+.toggle {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+
+.toggle input {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  appearance: none;
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.toggle input::after {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  content: "";
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.toggle input:checked {
+  border-color: var(--color-text);
+  background: var(--color-text);
+}
+
+.toggle input:checked::after {
+  background: var(--color-accent);
+  transform: translateX(20px);
+}
+
+.toggle input:disabled {
+  opacity: 0.5;
+}
+
+.dialogButtons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.dialogButtons > * {
+  flex: 1;
+}
+
+/* Datos sueltos en dos columnas: qué es a la izquierda y cómo está a la derecha. */
+.facts {
+  margin: var(--space-3) 0 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.intro {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }

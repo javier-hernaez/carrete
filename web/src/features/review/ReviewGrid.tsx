@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { Alert } from "../../design-system/components/Card";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { t } from "../../i18n";
@@ -46,14 +47,15 @@ export function ReviewGrid({ spaceId, onMode }: { spaceId: string; onMode: (mode
 
   return (
     <div className={styles.gridPage}>
-      <header className={styles.gridHead}>
-        <h1 className={styles.gridTitle}>Revisar</h1>
-        <ModeSwitch mode="grid" onMode={(m) => m === "one" && onMode("one")} />
-      </header>
-      {total !== undefined && total > 0 && (
+      <PageTitle
+        sub={total === undefined ? "\u00a0" : `${total.toLocaleString("es")} sin revisar`}
+        actions={<ModeSwitch mode="grid" onMode={(m) => m === "one" && onMode("one")} />}
+      >
+        Revisar
+      </PageTitle>
+      {total !== undefined && total > 0 && selection.selected.size === 0 && (
         <p className={styles.gridHint}>
-          {total.toLocaleString("es")} sin revisar. Marca varias (con la casilla, «Seleccionar el día» o
-          manteniendo pulsada una foto y deslizando) y decide para todas a la vez.
+          Mantén pulsada una foto y desliza para marcar varias; luego, «Vale» o «Descartar» para todas.
         </p>
       )}
       {assets.isError && <Alert tone="danger">{errorMessage(assets.error)}</Alert>}

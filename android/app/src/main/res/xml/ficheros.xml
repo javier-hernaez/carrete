@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo estas dos carpetas de la caché: ni la cola ni los ajustes se pueden prestar. -->
+<paths>
+    <cache-path name="compartir" path="compartir/" />
+    <cache-path name="app" path="app/" />
+</paths>

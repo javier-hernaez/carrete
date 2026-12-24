@@ -22,6 +22,7 @@ describe("papelera y eliminar", () => {
     const user = userEvent.setup();
     renderAt(`/?ver=${items[0]?.id ?? ""}`);
     const viewer = await screen.findByRole("dialog", { name: "Visor de fotos" });
+    await user.click(within(viewer).getByRole("button", { name: "Más" }));
     await user.click(within(viewer).getByRole("button", { name: "Eliminar" }));
     expect(await screen.findByText("Enviada a la papelera")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Deshacer" }));

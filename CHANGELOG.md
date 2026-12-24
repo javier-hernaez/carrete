@@ -4,6 +4,41 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — App Android
+
+- Copia automática: las fotos y vídeos nuevos de las carpetas que elijas se suben solos, también con la app
+  cerrada. Se activa en Ajustes; por defecto, solo lo nuevo y solo con wifi.
+- Compartir desde Carrete con otras apps: una foto desde el visor o varias desde la selección.
+- Vídeos y pase de fotos a pantalla completa. Accesos directos a Subir y Revisar al mantener pulsado el icono.
+- La cola de subida se ve en Subir: por dónde va, por qué espera y qué ha fallado.
+- La app avisa cuando hay versión nueva y la instala. `make app-publish` publica el APK sin reiniciar nada.
+
+### Cambiado — Aspecto y botones
+
+- Diseño nuevo, en claro y en oscuro: blanco o negro, un solo color (amarillo) para la acción principal, y las
+  fotos de borde a borde. Cambian también el icono y la letra.
+- Barra de abajo con Subir en el centro, en vez del botón flotante que tapaba fotos. «Volver» en todas las
+  pantallas interiores.
+- Fotos: los filtros, el tamaño y el salto a un mes pasan a dos botones arriba. Se ven muchas más fotos al
+  entrar, y el tamaño también se cambia pellizcando.
+- Visor y selección: las mismas acciones, con icono y nombre, en el mismo orden; lo menos usado, en «Más». Un
+  toque deja solo la foto.
+- Los menús suben desde abajo en el móvil. En la app, «atrás» cierra primero el menú o quita la selección.
+- Ajustes, álbum, espacio y «Más», reordenados: lo frecuente a la vista y lo demás plegado.
+- Salir de un espacio o quitar a alguien pregunta antes.
+
+### Corregido — App Android
+
+- El APK que se ofrecía para descargar no estaba firmado y no se podía instalar.
+- La contraseña se veía al escribirla en la pantalla de entrada.
+- Revocar un móvil no cerraba lo que tenía abierto dentro de la app.
+- Al pasar el móvil a oscuro o a claro, la app volvía a pedir la huella.
+- Las barras del sistema se quedaban blancas alrededor del visor.
+
+### Corregido — Revisar una a una
+
+- En pantallas anchas, una foto vertical tapaba los botones «Vale» y «No vale».
+
 ### Añadido — Compartir álbumes con quien no tiene cuenta
 
 - En un álbum, «Compartir…» crea un enlace público (solo el propietario del espacio): con caducidad (30

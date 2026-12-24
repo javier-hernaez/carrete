@@ -96,8 +96,8 @@ export function ShareDialog({
               onChange={(e) => setPassword(e.target.value)}
               hint="Al menos 6 caracteres. Mándala por otro sitio, no junto al enlace."
             />
-            <label>
-              <input type="checkbox" checked={download} onChange={(e) => setDownload(e.target.checked)} />{" "}
+            <label className={page.choice}>
+              <input type="checkbox" checked={download} onChange={(e) => setDownload(e.target.checked)} />
               Dejar descargar los originales
             </label>
             {download && (

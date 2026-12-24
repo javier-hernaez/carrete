@@ -1,14 +1,12 @@
-/* Móvil primero: cabecera arriba, contenido y barra de navegación inferior. */
+/* Móvil primero: contenido y barra de navegación inferior; la barra de arriba es de cada pantalla. */
 .shell {
   min-height: 100dvh;
   display: grid;
   /* minmax(0, …): sin esto la columna crece hasta el ancho mínimo de su contenido (una tabla, una tira
      de fotos, un texto sin cortes) y toda la página se sale de la pantalla del móvil. */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: var(--header-height) 1fr;
-  grid-template-areas:
-    "header"
-    "main";
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "main";
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
 }
 
@@ -16,14 +14,11 @@
   grid-area: header;
   position: sticky;
   top: 0;
-  z-index: 10;
-  display: flex;
+  z-index: 11;
+  display: none;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--space-4);
-  padding-top: env(safe-area-inset-top);
-  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--color-bg);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -67,18 +62,31 @@
   color: var(--color-text);
 }
 
+/* En el móvil, el espacio es el título de Fotos: tocar el nombre lo cambia. */
+.spaceTitle {
+  max-width: 100%;
+  margin-left: calc(-1 * var(--space-1));
+  padding: 0 1.25em 0 var(--space-1);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  appearance: none;
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2385858c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right center;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+}
+
 .main {
   grid-area: main;
   min-width: 0;
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-4);
-}
-
-/* Móvil: hueco al final para que el botón flotante no tape lo último de la página. */
-.mainWithFab {
-  padding-bottom: calc(56px + var(--space-8));
+  padding: 0 var(--space-4) var(--space-6);
 }
 
 .main:focus {
@@ -91,7 +99,7 @@
   z-index: 10;
   height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  background: var(--color-surface);
+  background: var(--color-bg);
   border-top: 1px solid var(--color-border);
 }
 
@@ -105,6 +113,27 @@
 
 .navList > li {
   flex: 1;
+  min-width: 0;
+}
+
+.first {
+  order: 1;
+}
+
+.second {
+  order: 2;
+}
+
+.upload {
+  order: 3;
+}
+
+.fourth {
+  order: 4;
+}
+
+.fifth {
+  order: 5;
 }
 
 .navLink {
@@ -127,38 +156,56 @@
 }
 
 .active {
-  color: var(--color-accent);
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
 }
 
-.fab {
-  position: fixed;
-  right: var(--space-4);
-  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-4));
-  z-index: 11;
-  display: grid;
+/* La sección abierta: su icono sobre una pastilla. */
+.navIcon {
+  position: relative;
+  display: inline-grid;
   place-items: center;
   width: 56px;
-  height: 56px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.active .navIcon {
+  background: var(--color-surface-2);
+}
+
+/* Subir: el único amarillo de la barra. */
+.uploadIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 30px;
   border-radius: var(--radius-full);
   background: var(--color-accent);
   color: var(--color-on-accent);
-  box-shadow: var(--shadow-lg);
-  transition: transform var(--duration-fast) var(--ease-out);
 }
 
-.fab:active {
-  transform: scale(0.95);
+.upload .navLink:active .uploadIcon {
+  background: var(--color-accent-hover);
 }
 
-/* Con la barra de selección abierta, el botón de subir sobra y la tapaba. */
-:global(body:has([data-selection-bar])) .fab {
-  display: none;
+/* Con fotos seleccionadas, la barra de acciones ocupa el sitio de esta. */
+:global(body:has([data-selection-bar])) .nav {
+  visibility: hidden;
+}
+
+@media (max-width: 767px) {
+  .desktopOnly {
+    display: none;
+  }
 }
 
 /* Escritorio: barra lateral, botón de subir en la cabecera. */
 @media (min-width: 768px) {
   .shell {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: var(--header-height) minmax(0, 1fr);
     grid-template-areas:
       "header header"
       "nav main";
@@ -166,7 +213,27 @@
   }
 
   .header {
+    display: flex;
     padding: 0 var(--space-6);
+  }
+
+  .navList > li {
+    order: 0;
+  }
+
+  .upload {
+    display: none;
+  }
+
+  .navIcon,
+  .active .navIcon {
+    width: auto;
+    height: auto;
+    background: transparent;
+  }
+
+  :global(body:has([data-selection-bar])) .nav {
+    visibility: visible;
   }
 
   .uploadHeader {
@@ -175,10 +242,10 @@
     gap: var(--space-2);
     min-height: 40px;
     padding: 0 var(--space-4);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-full);
     background: var(--color-accent);
     color: var(--color-on-accent);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
     text-decoration: none;
   }
 
@@ -220,37 +287,45 @@
   }
 
   .active {
-    background: var(--color-accent-soft);
+    background: var(--color-surface-2);
   }
 
   .main {
     padding: var(--space-6) var(--space-8);
   }
-
-  .fab {
-    display: none;
-  }
-}
-
-.navIcon {
-  position: relative;
-  display: inline-grid;
 }
 
 .navBadge {
   position: absolute;
-  top: -6px;
-  left: 14px;
+  top: -5px;
+  left: calc(50% + 4px);
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: var(--radius-full);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-text);
+  color: var(--color-bg);
   font-size: 11px;
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-bold);
   line-height: 18px;
   text-align: center;
+}
+
+/* En la barra lateral, el contador va al final de la fila: encima del icono pisaría el texto. */
+@media (min-width: 768px) {
+  .navLink {
+    position: relative;
+  }
+
+  .navIcon {
+    position: static;
+  }
+
+  .navBadge {
+    top: calc(50% - 9px);
+    right: var(--space-3);
+    left: auto;
+  }
 }
 
 /* Álbumes de la barra lateral: solo en escritorio, donde se arrastra. */
@@ -269,10 +344,8 @@
     padding: 0 var(--space-3);
     margin-bottom: var(--space-2);
     color: var(--color-text-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
 
   .albumsList {
@@ -318,7 +391,7 @@
   justify-content: center;
   gap: 0 var(--space-3);
   min-height: var(--touch-target);
-  margin-bottom: var(--space-3);
+  margin: var(--space-2) 0;
   padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);

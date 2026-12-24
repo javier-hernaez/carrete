@@ -1,5 +1,4 @@
-@import "@fontsource-variable/inter/wght.css";
-@import "@fontsource-variable/fraunces/wght.css";
+@import "@fontsource-variable/schibsted-grotesk/wght.css";
 @import "./tokens.css";
 
 *,
@@ -50,6 +49,36 @@ textarea {
 
 a {
   color: inherit;
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-text);
+}
+
+/* Las barras de progreso, iguales en todos los navegadores: carril gris y avance en el color del texto. */
+progress {
+  height: 6px;
+  border: 0;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  appearance: none;
+  background: var(--color-border);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--color-border);
+}
+
+progress::-webkit-progress-value {
+  background: var(--color-text);
+}
+
+progress::-moz-progress-bar {
+  background: var(--color-text);
 }
 
 /* Foco siempre visible al navegar con teclado (WCAG 2.4.7). */

@@ -3,9 +3,10 @@ import { useState } from "react";
 
 import { api, type AdminStatus, type AdminUser } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, Card, PageTitle } from "../../design-system/components/Card";
+import { Alert, Card } from "../../design-system/components/Card";
 import { TextField } from "../../design-system/components/Field";
 import { formatBytes } from "../photos/format";
 import { showToast } from "../toast/toast";
@@ -215,6 +216,12 @@ function age(iso: string | null | undefined): string {
 }
 
 /** Sin latido en 5 minutos (late cada uno), el worker está parado o colgado. */
+const QUEUE_STATES: Record<string, string> = {
+  queued: "en espera",
+  running: "en marcha",
+  done: "hechas",
+  failed: "fallidas",
+};
 const WORKER_SILENT_MS = 5 * 60_000;
 
 function StatusCard() {
@@ -279,43 +286,61 @@ function StatusCard() {
           ))}
         </ul>
       )}
-      <p>
-        <strong>Copia de la base de datos:</strong>{" "}
-        {db ? `${db.ok ? "correcta" : "FALLIDA"}, ${age(db.finished_at)}` : "aún ninguna"}
-        <br />
-        <strong>Originales sin copia:</strong> {s.backup.pending_originals}
-        <br />
-        <strong>Integridad:</strong>{" "}
-        {s.integrity
-          ? `${s.integrity.ok ? "todo bien" : `${s.integrity.problems.length} problemas`} (${s.integrity.checked} revisados, ${age(s.integrity.finished_at)})`
-          : "aún no verificada"}
-        <br />
-        <strong>Cola de tareas:</strong>{" "}
-        {Object.entries(s.queue)
-          .map(([k, v]) => `${k} ${v}`)
-          .join(" · ") || "vacía"}
-        <br />
-        <strong>Proceso de tareas:</strong>{" "}
-        {s.worker
-          ? `${workerSilent ? "SIN SEÑALES" : "en marcha"}, último latido ${age(s.worker.seen_at)}`
-          : "aún sin latido"}
-        <br />
-        <strong>Biblioteca en disco:</strong>{" "}
-        {s.library.built_at
-          ? `${s.library.files ?? 0} ficheros, ${age(s.library.built_at)}`
-          : "aún no generada"}{" "}
-        <button
-          type="button"
-          className={styles.inlineButton}
-          onClick={() =>
-            void api.rebuildLibrary().then(() => showToast("Se está regenerando la biblioteca en disco"))
-          }
-        >
-          Regenerar ahora
-        </button>
-        <br />
-        <strong>Versión:</strong> {s.version}
-      </p>
+      <dl className={styles.facts}>
+        <div>
+          <dt>Copia de la base de datos</dt>
+          <dd>{db ? `${db.ok ? "correcta" : "FALLIDA"}, ${age(db.finished_at)}` : "aún ninguna"}</dd>
+        </div>
+        <div>
+          <dt>Originales sin copia</dt>
+          <dd>{s.backup.pending_originals}</dd>
+        </div>
+        <div>
+          <dt>Integridad</dt>
+          <dd>
+            {s.integrity
+              ? `${s.integrity.ok ? "todo bien" : `${s.integrity.problems.length} problemas`} (${s.integrity.checked} revisados, ${age(s.integrity.finished_at)})`
+              : "aún no verificada"}
+          </dd>
+        </div>
+        <div>
+          <dt>Cola de tareas</dt>
+          <dd>
+            {Object.entries(s.queue)
+              .map(([state, count]) => `${count} ${QUEUE_STATES[state] ?? state}`)
+              .join(", ") || "vacía"}
+          </dd>
+        </div>
+        <div>
+          <dt>Proceso de tareas</dt>
+          <dd>
+            {s.worker
+              ? `${workerSilent ? "SIN SEÑALES" : "en marcha"}, último latido ${age(s.worker.seen_at)}`
+              : "aún sin latido"}
+          </dd>
+        </div>
+        <div>
+          <dt>Biblioteca en disco</dt>
+          <dd>
+            {s.library.built_at
+              ? `${s.library.files ?? 0} ficheros, ${age(s.library.built_at)}`
+              : "aún no generada"}{" "}
+            <button
+              type="button"
+              className={styles.inlineButton}
+              onClick={() =>
+                void api.rebuildLibrary().then(() => showToast("Se está regenerando la biblioteca en disco"))
+              }
+            >
+              Regenerar ahora
+            </button>
+          </dd>
+        </div>
+        <div>
+          <dt>Versión</dt>
+          <dd>{s.version}</dd>
+        </div>
+      </dl>
       {s.failed_jobs.length > 0 && <FailedJobs jobs={s.failed_jobs} />}
     </Card>
   );

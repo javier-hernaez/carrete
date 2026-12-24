@@ -1,4 +1,5 @@
 import type { Memories as MemoriesData } from "../../api/client";
+import { IconButton } from "../../design-system/components/IconButton";
 import { cover, yearsAgo } from "./memories";
 import styles from "./photos.module.css";
 
@@ -18,9 +19,7 @@ export function Memories({
         <h2 id="recuerdos" className={styles.dayTitle}>
           {data.exact ? "Tal día como hoy" : "Por estas fechas"}
         </h2>
-        <button type="button" className={styles.dayAction} onClick={onHide}>
-          Ocultar por hoy
-        </button>
+        <IconButton icon="close" label="Ocultar por hoy" onClick={onHide} />
       </header>
       <ul className={styles.memoriesList}>
         {data.memories.map((m) => {
@@ -32,7 +31,7 @@ export function Memories({
                 <span className={styles.memoryCardText}>
                   <strong>{yearsAgo(m.year)}</strong>
                   <span>
-                    {m.year} · {m.items.length} {m.items.length === 1 ? "foto" : "fotos"}
+                    {m.items.length} {m.items.length === 1 ? "foto" : "fotos"} de {m.year}
                   </span>
                 </span>
               </button>

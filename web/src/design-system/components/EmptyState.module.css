@@ -4,7 +4,7 @@
   align-items: center;
   gap: var(--space-3);
   max-width: 28rem;
-  margin: var(--space-16) auto;
+  margin: clamp(var(--space-8), 12vh, var(--space-16)) auto;
   padding: 0 var(--space-6);
   text-align: center;
 }
@@ -15,9 +15,8 @@
 }
 
 .title {
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
 }
 

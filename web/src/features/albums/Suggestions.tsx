@@ -4,7 +4,6 @@ import { useNavigate } from "react-router";
 
 import { api, type Suggestion } from "../../api/client";
 import { Button } from "../../design-system/components/Button";
-import { Card } from "../../design-system/components/Card";
 import styles from "./albums.module.css";
 import { suggestionKey, suggestionName, suggestionRange } from "./suggestion";
 
@@ -47,23 +46,40 @@ export function Suggestions({ spaceId }: { spaceId: string }) {
   const visible = (suggestions.data ?? []).filter((s) => !dismissed.includes(suggestionKey(s))).slice(0, 3);
   if (visible.length === 0) return null;
   return (
-    <Card title="Sugerencias">
-      <ul className={styles.suggestions}>
+    <section className={styles.suggestions} aria-labelledby="sugerencias">
+      <h2 id="sugerencias" className={styles.sectionTitle}>
+        Sugerencias
+      </h2>
+      <ul className={styles.suggestionList}>
         {visible.map((s) => (
           <li key={suggestionKey(s)} className={styles.suggestion}>
-            <span className={styles.suggestionText}>
-              ¿Crear un álbum con estas {s.count} fotos {suggestionRange(s)}
-              {s.place ? ` en ${s.place}` : ""}?
-            </span>
-            <Button variant="primary" disabled={create.isPending} onClick={() => create.mutate(s)}>
-              Crear «{suggestionName(s)}»
-            </Button>
-            <Button variant="ghost" onClick={() => dismiss(s)}>
-              Ahora no
-            </Button>
+            <div className={styles.strip} aria-hidden="true">
+              {s.asset_ids.slice(0, 3).map((id) => (
+                <img key={id} src={`/api/v1/assets/${id}/thumb`} alt="" loading="lazy" />
+              ))}
+            </div>
+            <div className={styles.suggestionText}>
+              <strong>{suggestionName(s)}</strong>
+              <span className={styles.muted}>
+                {s.count} fotos {suggestionRange(s)}
+                {s.place ? ` en ${s.place}` : ""}
+              </span>
+            </div>
+            <div className={styles.suggestionButtons}>
+              <Button
+                disabled={create.isPending}
+                onClick={() => create.mutate(s)}
+                aria-label={`Crear «${suggestionName(s)}»`}
+              >
+                Crear álbum
+              </Button>
+              <Button variant="ghost" onClick={() => dismiss(s)}>
+                Ahora no
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
-    </Card>
+    </section>
   );
 }

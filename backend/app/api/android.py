@@ -1,8 +1,12 @@
-"""Distribución de la app Android sin tiendas: APK firmado dentro de la imagen."""
+"""Distribución de la app Android sin tiendas.
+
+El APK firmado sale de ``datos/app-android`` (``make app-publish``) o, si no hay, del que lleve la imagen.
+"""
 
 from __future__ import annotations
 
 import json
+import struct
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -23,16 +27,37 @@ class AndroidApp(BaseModel):
     size_bytes: int | None = None
 
 
+def is_signed(apk: Path) -> bool:
+    """Lleva bloque de firma (v2 o posterior), que va justo antes del índice del ZIP.
+
+    No comprueba de quién es la firma, eso ya lo hace Android. Evita ofrecer un APK compilado sin clave,
+    que el móvil se niega a instalar.
+    """
+    with apk.open("rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - 65557))  # el final del ZIP puede llevar un comentario de hasta 64 KB
+        tail = f.read()
+        end = tail.rfind(b"PK\x05\x06")
+        if end < 0 or len(tail) < end + 22:
+            return False
+        index = struct.unpack("<I", tail[end + 16 : end + 20])[0]
+        if index < 16 or index > size:
+            return False
+        f.seek(index - 16)
+        return f.read(16) == b"APK Sig Block 42"
+
+
 def _apk(request: Request) -> tuple[Path, dict[str, object]] | None:
     settings = request.app.state.settings
-    if settings.apk_dir is None:
-        return None
-    folder = Path(settings.apk_dir)
-    apk, meta = folder / "carrete.apk", folder / "carrete-apk.json"
-    if not apk.is_file():
-        return None
-    data = json.loads(meta.read_text()) if meta.is_file() else {}
-    return apk, data
+    folders = [Path(settings.data_dir) / "app-android"]
+    if settings.apk_dir is not None:
+        folders.append(Path(settings.apk_dir))
+    for folder in folders:
+        apk, meta = folder / "carrete.apk", folder / "carrete-apk.json"
+        if apk.is_file() and is_signed(apk):
+            return apk, json.loads(meta.read_text()) if meta.is_file() else {}
+    return None
 
 
 @router.get("", response_model=AndroidApp)

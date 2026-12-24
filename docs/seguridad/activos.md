@@ -8,7 +8,7 @@
 | `POSTGRES_PASSWORD`, `CARRETE_SECRET_KEY` | `deploy/.env` | Crítica | Gestor de contraseñas |
 | Imagen de la aplicación | `ghcr.io/javier-hernaez/carrete` | Pública o privada según el repositorio | GHCR (`:latest`, `:<sha>`) |
 | Código | GitHub `javier-hernaez/carrete` | Baja | GitHub |
-| Clave de firma del APK | Secretos de GitHub Actions + copia del usuario | Crítica | Copia del usuario |
+| Clave de firma del APK | `android/keystore.jks` y `.keystore-password` en el equipo que compila (fuera de git; opcional, secretos de GitHub Actions) | Crítica | Copia del usuario |
 
 ## Contenedores
 

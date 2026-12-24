@@ -31,12 +31,12 @@ export const es = {
   "more.space": "Espacio y miembros",
   "more.settings": "Ajustes",
   "more.admin": "Administración",
-  "more.soon": "Pronto",
   "more.version": "Versión {version}",
   "notFound.title": "Esta página no existe",
   "notFound.text": "Puede que el enlace esté mal o que ya no esté disponible.",
   "notFound.back": "Volver a las fotos",
   "error.network": "No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.",
+  "error.server": "El servidor no responde: puede que se esté reiniciando.",
   "error.generic": "Algo ha fallado. Vuelve a intentarlo.",
 } as const;
 

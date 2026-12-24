@@ -22,7 +22,7 @@ describe("fiabilidad", () => {
     let version = "1";
     mockApi({ "/api/v1/info": () => ({ name: "Carrete", version, map_enabled: false }) });
     const { queryClient } = renderAt("/mas");
-    await screen.findByText("Versión 1");
+    await screen.findByText(/^Versión 1\./);
     expect(screen.queryByText(/versión nueva/)).not.toBeInTheDocument();
     version = "2";
     await act(() => queryClient.invalidateQueries({ queryKey: ["info"] }));

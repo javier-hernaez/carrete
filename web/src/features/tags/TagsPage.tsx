@@ -4,9 +4,10 @@ import { Link } from "react-router";
 
 import { api, type Tag } from "../../api/client";
 import { errorMessage } from "../../app/errors";
+import { PageTitle } from "../../app/PageTitle";
 import { canEdit, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
-import { Alert, Card, PageTitle } from "../../design-system/components/Card";
+import { Alert, Card } from "../../design-system/components/Card";
 import { Dialog } from "../../design-system/components/Dialog";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { TextField } from "../../design-system/components/Field";
@@ -32,7 +33,7 @@ export function TagsPage() {
   return (
     <div className={styles.narrow}>
       <PageTitle>Etiquetas</PageTitle>
-      <p className={styles.muted}>
+      <p className={styles.intro}>
         Una foto puede tener varias: «Personas», «Paisajes», «Humor»… Se ponen desde el visor, desde Revisar o
         seleccionando varias fotos.
       </p>
