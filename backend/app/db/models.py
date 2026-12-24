@@ -182,6 +182,10 @@ class AuthSession(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # La sesión web que abre la app cuelga de la del móvil: se cierran juntas.
+    device_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
 
     __table_args__ = (
         CheckConstraint("kind IN ('web', 'device', 'exchange')", name="kind_valid"),

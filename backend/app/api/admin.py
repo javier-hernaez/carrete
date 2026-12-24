@@ -88,7 +88,7 @@ def set_active(user_id: uuid.UUID, body: ActiveIn, current: AdminAuth, db: DB, i
 @router.post("/users/{user_id}/revoke-sessions", status_code=204)
 def revoke_sessions(user_id: uuid.UUID, current: AdminAuth, db: DB, info: ReqInfo) -> None:
     user = _target(db, user_id)
-    count = auth.revoke_all(db, user.id, except_id=current.session.id)
+    count = auth.revoke_all(db, user.id, keep=current.session)
     audit.record(
         db,
         "user.sessions_revoked",

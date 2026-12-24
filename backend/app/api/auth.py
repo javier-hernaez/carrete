@@ -162,7 +162,7 @@ def regenerate_recovery_codes(current: FullAuth, db: DB, info: ReqInfo) -> Recov
 @router.post("/auth/logout", status_code=204)
 def logout(response: Response, current: OptionalAuth, db: DB, settings: SettingsDep, info: ReqInfo) -> None:
     if current is not None:
-        auth.revoke(db, current.session)
+        auth.logout(db, current.session)
         audit.record(db, "auth.logout", actor_id=current.user.id, request=info)
         db.commit()
     clear_session_cookie(response, settings)
@@ -226,7 +226,7 @@ def session_out(session: AuthSession, current_id: uuid.UUID | None) -> SessionOu
 
 @router.get("/auth/sessions", response_model=list[SessionOut])
 def list_sessions(current: FullAuth, db: DB) -> list[SessionOut]:
-    return [session_out(s, current.session.id) for s in auth.active_sessions(db, current.user.id)]
+    return [session_out(s, auth.root_id(current.session)) for s in auth.active_sessions(db, current.user.id)]
 
 
 @router.delete("/auth/sessions/{session_id}", status_code=204)
@@ -248,7 +248,7 @@ def revoke_session(session_id: uuid.UUID, current: FullAuth, db: DB, info: ReqIn
 
 @router.post("/auth/sessions/revoke-others", response_model=PasswordOut)
 def revoke_other_sessions(current: FullAuth, db: DB, info: ReqInfo) -> PasswordOut:
-    closed = auth.revoke_all(db, current.user.id, except_id=current.session.id)
+    closed = auth.revoke_all(db, current.user.id, keep=current.session)
     audit.record(
         db, "auth.sessions_revoked", actor_id=current.user.id, request=info, detail={"count": closed}
     )
