@@ -94,8 +94,18 @@ describe("papelera y eliminar", () => {
 });
 
 describe("estado de la instancia", () => {
-  it("muestra disco, copias, integridad y el aviso del mismo disco", async () => {
+  it("muestra disco, copias, integridad, el aviso del mismo disco y las tareas fallidas", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
     mockApi({
+      "POST /api/v1/admin/jobs/retry": (_: RequestInit, url: URL) => {
+        const one = url.searchParams.has("job_id");
+        calls.push(one ? url.search.slice(1) : "todas");
+        return { count: one ? 1 : 3 };
+      },
+      "DELETE /api/v1/admin/jobs/j1": () => {
+        calls.push("descartada");
+      },
       "/api/v1/admin/users": [],
       "/api/v1/admin/notices": [],
       "/api/v1/admin/audit": { items: [], next_cursor: null },
@@ -126,7 +136,7 @@ describe("estado de la instancia", () => {
         queue: { done: 10, failed: 1 },
         worker: { seen_at: NOW, version: "abc123" },
         library: { built_at: NOW, files: 1200 },
-        failed_jobs: [{ kind: "process_asset", error: "MediaError", at: NOW }],
+        failed_jobs: [{ id: "j1", kind: "process_asset", error: "MediaError", at: NOW }],
       },
     });
     renderAt("/admin");
@@ -135,7 +145,14 @@ describe("estado de la instancia", () => {
     expect(screen.getByText("1200 elementos · 30 GB")).toBeInTheDocument();
     expect(screen.getByText(/correcta, hace un momento/)).toBeInTheDocument();
     expect(screen.getByText(/1 problemas \(1200 revisados/)).toBeInTheDocument();
-    expect(screen.getByText("Tareas fallidas (1)")).toBeInTheDocument();
+    const failed = screen.getByRole("region", { name: "Tareas fallidas" });
+    expect(within(failed).getByText("Procesar una foto o un vídeo")).toBeInTheDocument();
+    await user.click(within(failed).getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Se vuelve a intentar")).toBeInTheDocument();
+    await user.click(within(failed).getByRole("button", { name: "Reintentar todas" }));
+    expect(await screen.findByText("Se vuelven a intentar 3")).toBeInTheDocument();
+    await user.click(within(failed).getByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(calls).toEqual(["job_id=j1", "todas", "descartada"]));
     expect(screen.getByText(/en marcha, último latido hace un momento/)).toBeInTheDocument();
     expect(screen.queryByText(/no da señales/)).not.toBeInTheDocument();
   });

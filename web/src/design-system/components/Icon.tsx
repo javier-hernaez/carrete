@@ -73,6 +73,7 @@ const paths = {
     </>
   ),
   activity: <path d="M3.5 12h4l2.5-6.5 4 13 2.5-6.5h4" />,
+  stats: <path d="M5 20v-7M12 20V4M19 20v-10" />,
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />

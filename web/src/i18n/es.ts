@@ -27,6 +27,7 @@ export const es = {
   "more.export": "Exportar",
   "more.tags": "Etiquetas",
   "more.activity": "Actividad",
+  "more.stats": "Estadísticas",
   "more.space": "Espacio y miembros",
   "more.settings": "Ajustes",
   "more.admin": "Administración",

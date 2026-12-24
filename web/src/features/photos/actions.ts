@@ -20,9 +20,18 @@ export function useAssetActions(spaceId: string) {
   const queryClient = useQueryClient();
   const refresh = useCallback(async () => {
     await Promise.all(
-      ["assets", "timeline", "trash", "albums", "album", "tags", "counters", "duplicates", "asset"].map(
-        (key) => queryClient.invalidateQueries({ queryKey: [key] }),
-      ),
+      [
+        "assets",
+        "timeline",
+        "trash",
+        "albums",
+        "album",
+        "tags",
+        "counters",
+        "duplicates",
+        "asset",
+        "memories",
+      ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     );
   }, [queryClient]);
 

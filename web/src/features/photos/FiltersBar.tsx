@@ -42,9 +42,9 @@ export function FiltersBar({ hideState = false, quick = false }: { hideState?: b
     setParams(next, { replace: true });
   };
   const count = activeCount(filters);
-  // Las etiquetas (y, en Fotos, los filtros rápidos) tienen sus fichas fuera del desplegable: no hace
-  // falta abrirlo por ellas.
-  const hidden = count - tagCount(filters) - (quick ? quickCount(filters, me.id) : 0);
+  // Las etiquetas (y, en Fotos, los filtros rápidos y el buscador) están fuera del desplegable: no
+  // hace falta abrirlo por ellos.
+  const hidden = count - tagCount(filters) - (quick ? quickCount(filters, me.id) + (filters.q ? 1 : 0) : 0);
   return (
     <details className={styles.filters} open={hidden > 0}>
       <summary className={styles.filtersSummary}>Filtros{hidden ? ` (${hidden})` : ""}</summary>
@@ -96,13 +96,15 @@ export function FiltersBar({ hideState = false, quick = false }: { hideState?: b
         />
         <TextField label="Desde" type="date" value={filters.de} onChange={(e) => set("de", e.target.value)} />
         <TextField label="Hasta" type="date" value={filters.a} onChange={(e) => set("a", e.target.value)} />
-        <TextField
-          label="Buscar"
-          type="search"
-          placeholder="Nombre o descripción"
-          value={filters.q}
-          onChange={(e) => set("q", e.target.value)}
-        />
+        {!quick && (
+          <TextField
+            label="Buscar"
+            type="search"
+            placeholder="Nombre o descripción"
+            value={filters.q}
+            onChange={(e) => set("q", e.target.value)}
+          />
+        )}
         <label className={styles.check}>
           <input
             type="checkbox"

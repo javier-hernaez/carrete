@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
@@ -8,6 +9,7 @@ import { cx } from "../design-system/cx";
 import { t, type MessageKey } from "../i18n";
 import styles from "./pages.module.css";
 import { useSession } from "./session";
+import { ShortcutsDialog } from "./Shortcuts";
 
 interface MoreItem {
   label: MessageKey;
@@ -23,6 +25,7 @@ const MORE: MoreItem[] = [
   { label: "more.trash", icon: "trash", to: "/papelera" },
   { label: "more.export", icon: "export", to: "/exportar" },
   { label: "more.activity", icon: "activity", to: "/actividad" },
+  { label: "more.stats", icon: "stats", to: "/estadisticas" },
   { label: "more.space", icon: "albums", to: "/espacio" },
   { label: "more.settings", icon: "settings", to: "/ajustes" },
   { label: "more.admin", icon: "admin", to: "/admin", adminOnly: true },
@@ -31,6 +34,7 @@ const MORE: MoreItem[] = [
 export function MorePage() {
   const info = useQuery({ queryKey: ["info"], queryFn: api.info, staleTime: Infinity });
   const { me } = useSession();
+  const [shortcuts, setShortcuts] = useState(false);
   return (
     <section className={styles.more} aria-labelledby="more-title">
       <h1 id="more-title" className={styles.title}>
@@ -55,6 +59,12 @@ export function MorePage() {
           ),
         )}
       </ul>
+      <p className={cx(styles.version, styles.keysOnly)}>
+        <button type="button" className={styles.linkButton} onClick={() => setShortcuts(true)}>
+          Atajos de teclado
+        </button>
+      </p>
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {info.data && <p className={styles.version}>{t("more.version", { version: info.data.version })}</p>}
       <p className={styles.version}>
         Nombres de lugares: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).

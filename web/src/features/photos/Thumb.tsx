@@ -68,6 +68,11 @@ export const Thumb = memo(function Thumb({
         {asset.kind === "video" && (
           <span className={styles.badgeVideo}>▶ {formatDuration(asset.duration_ms)}</span>
         )}
+        {!!asset.comments && (
+          <span className={styles.badgeComments} aria-hidden="true">
+            {asset.comments} {asset.comments === 1 ? "comentario" : "comentarios"}
+          </span>
+        )}
         {asset.is_favorite && (
           <span className={styles.badgeFav} aria-hidden="true">
             ★

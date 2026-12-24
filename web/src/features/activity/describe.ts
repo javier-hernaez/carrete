@@ -39,6 +39,12 @@ export function describe(entry: Activity): string {
       return `${who} renombró el espacio a «${s(d.to)}»`;
     case "export.created":
       return `${who} preparó una exportación`;
+    case "share.created":
+      return `${who} compartió «${s(d.album)}» con un enlace`;
+    case "share.revoked":
+      return `${who} retiró un enlace de «${s(d.album)}»`;
+    case "asset.commented":
+      return `${who} comentó una foto`;
     default:
       return `${who}: ${entry.action}`;
   }
