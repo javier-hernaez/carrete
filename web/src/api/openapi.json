@@ -238,6 +238,10 @@
             "title": "Name",
             "type": "string"
           },
+          "shared": {
+            "title": "Shared",
+            "type": "boolean"
+          },
           "sort_mode": {
             "enum": [
               "date",
@@ -255,7 +259,8 @@
           "cover_asset_id",
           "sort_mode",
           "first",
-          "last"
+          "last",
+          "shared"
         ],
         "title": "AlbumOut",
         "type": "object"
@@ -385,6 +390,11 @@
               }
             ],
             "title": "Camera"
+          },
+          "comments": {
+            "default": 0,
+            "title": "Comments",
+            "type": "integer"
           },
           "contributors": {
             "items": {
@@ -708,6 +718,11 @@
       },
       "AssetOut": {
         "properties": {
+          "comments": {
+            "default": 0,
+            "title": "Comments",
+            "type": "integer"
+          },
           "date_doubtful": {
             "title": "Date Doubtful",
             "type": "boolean"
@@ -1207,6 +1222,24 @@
         "title": "BatchOut",
         "type": "object"
       },
+      "CameraStats": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "CameraStats",
+        "type": "object"
+      },
       "CheckIn": {
         "properties": {
           "sha256": {
@@ -1302,6 +1335,63 @@
           "code"
         ],
         "title": "CodeOut",
+        "type": "object"
+      },
+      "CommentIn": {
+        "properties": {
+          "body": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "CommentIn",
+        "type": "object"
+      },
+      "CommentOut": {
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "mine",
+          "body",
+          "created_at"
+        ],
+        "title": "CommentOut",
         "type": "object"
       },
       "ContributorOut": {
@@ -1466,6 +1556,11 @@
           "best": {
             "title": "Best",
             "type": "boolean"
+          },
+          "comments": {
+            "default": 0,
+            "title": "Comments",
+            "type": "integer"
           },
           "date_doubtful": {
             "title": "Date Doubtful",
@@ -2284,6 +2379,48 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "MemoriesOut": {
+        "properties": {
+          "exact": {
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryOut"
+            },
+            "title": "Memories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exact",
+          "memories"
+        ],
+        "title": "MemoriesOut",
+        "type": "object"
+      },
+      "MemoryOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssetOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "items"
+        ],
+        "title": "MemoryOut",
+        "type": "object"
+      },
       "MonthCount": {
         "properties": {
           "count": {
@@ -2539,6 +2676,169 @@
         "title": "PasswordOut",
         "type": "object"
       },
+      "PersonStats": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "bytes"
+        ],
+        "title": "PersonStats",
+        "type": "object"
+      },
+      "PublicAlbum": {
+        "properties": {
+          "allow_download": {
+            "title": "Allow Download",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "allow_download",
+          "expires_at",
+          "items"
+        ],
+        "title": "PublicAlbum",
+        "type": "object"
+      },
+      "PublicItem": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "photo",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "thumbhash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbhash"
+          },
+          "video_ready": {
+            "title": "Video Ready",
+            "type": "boolean"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "day",
+          "width",
+          "height",
+          "duration_ms",
+          "thumbhash",
+          "video_ready"
+        ],
+        "title": "PublicItem",
+        "type": "object"
+      },
       "Readiness": {
         "properties": {
           "checks": {
@@ -2728,6 +3028,19 @@
         "title": "ResolveOut",
         "type": "object"
       },
+      "RetriedOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "RetriedOut",
+        "type": "object"
+      },
       "RoleIn": {
         "properties": {
           "role": {
@@ -2869,6 +3182,115 @@
         "title": "SetupState",
         "type": "object"
       },
+      "ShareIn": {
+        "properties": {
+          "allow_download": {
+            "default": false,
+            "title": "Allow Download",
+            "type": "boolean"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 30,
+            "title": "Days"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "title": "ShareIn",
+        "type": "object"
+      },
+      "ShareOut": {
+        "properties": {
+          "allow_download": {
+            "title": "Allow Download",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_viewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Viewed At"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "has_password",
+          "allow_download",
+          "created_at",
+          "expires_at",
+          "views",
+          "last_viewed_at"
+        ],
+        "title": "ShareOut",
+        "type": "object"
+      },
       "SpaceIn": {
         "properties": {
           "name": {
@@ -2997,6 +3419,94 @@
           "stage"
         ],
         "title": "StageOut",
+        "type": "object"
+      },
+      "StatsOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/CameraStats"
+            },
+            "title": "Cameras",
+            "type": "array"
+          },
+          "favorites": {
+            "title": "Favorites",
+            "type": "integer"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "located": {
+            "title": "Located",
+            "type": "integer"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PersonStats"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          },
+          "video_ms": {
+            "title": "Video Ms",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/YearStats"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "photos",
+          "videos",
+          "bytes",
+          "favorites",
+          "located",
+          "video_ms",
+          "first",
+          "last",
+          "years",
+          "people",
+          "cameras"
+        ],
+        "title": "StatsOut",
         "type": "object"
       },
       "SuggestionOut": {
@@ -3150,6 +3660,20 @@
         "title": "TotpSetupOut",
         "type": "object"
       },
+      "UnlockIn": {
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "UnlockIn",
+        "type": "object"
+      },
       "UploadSummaryIn": {
         "properties": {
           "duplicates": {
@@ -3277,6 +3801,29 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "YearStats": {
+        "properties": {
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "photos",
+          "videos"
+        ],
+        "title": "YearStats",
         "type": "object"
       }
     }
@@ -3434,6 +3981,94 @@
           }
         },
         "summary": "Invite Without Space",
+        "tags": [
+          "administración"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/retry": {
+      "post": {
+        "description": "Reintenta una tarea fallida o, sin ``job_id``, todas.",
+        "operationId": "retry_jobs_api_v1_admin_jobs_retry_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetriedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Jobs",
+        "tags": [
+          "administración"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{job_id}": {
+      "delete": {
+        "description": "Olvida una tarea fallida. Lo que falló (la foto, la exportación) sigue donde estaba.",
+        "operationId": "discard_job_api_v1_admin_jobs__job_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard Job",
         "tags": [
           "administración"
         ]
@@ -3911,6 +4546,150 @@
         ]
       }
     },
+    "/api/v1/assets/{asset_id}/comments": {
+      "get": {
+        "operationId": "list_comments_api_v1_assets__asset_id__comments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CommentOut"
+                  },
+                  "title": "Response List Comments Api V1 Assets  Asset Id  Comments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Comments",
+        "tags": [
+          "elementos"
+        ]
+      },
+      "post": {
+        "operationId": "add_comment_api_v1_assets__asset_id__comments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Comment",
+        "tags": [
+          "elementos"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}/comments/{comment_id}": {
+      "delete": {
+        "operationId": "delete_comment_api_v1_assets__asset_id__comments__comment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Comment",
+        "tags": [
+          "elementos"
+        ]
+      }
+    },
     "/api/v1/assets/{asset_id}/original": {
       "get": {
         "description": "Descarga del original sin tocar. Siempre como adjunto: nunca se interpreta en el navegador.",
@@ -3979,6 +4758,43 @@
           }
         },
         "summary": "Preview",
+        "tags": [
+          "elementos"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}/reprocess": {
+      "post": {
+        "description": "Reintenta el procesado de una foto que falló.",
+        "operationId": "reprocess_api_v1_assets__asset_id__reprocess_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reprocess",
         "tags": [
           "elementos"
         ]
@@ -4949,6 +5765,242 @@
         ]
       }
     },
+    "/api/v1/public/albums/{token}": {
+      "get": {
+        "operationId": "public_album_api_v1_public_albums__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAlbum"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Album",
+        "tags": [
+          "enlaces públicos"
+        ]
+      }
+    },
+    "/api/v1/public/albums/{token}/items/{asset_id}/{size}": {
+      "get": {
+        "operationId": "public_image_api_v1_public_albums__token__items__asset_id___size__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "size",
+            "required": true,
+            "schema": {
+              "enum": [
+                "thumb",
+                "preview"
+              ],
+              "title": "Size",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Image",
+        "tags": [
+          "enlaces públicos"
+        ]
+      }
+    },
+    "/api/v1/public/albums/{token}/original/{asset_id}": {
+      "get": {
+        "description": "Descarga del original, solo si el propietario lo permitió. Con un nombre neutro.",
+        "operationId": "public_original_api_v1_public_albums__token__original__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Original",
+        "tags": [
+          "enlaces públicos"
+        ]
+      }
+    },
+    "/api/v1/public/albums/{token}/unlock": {
+      "post": {
+        "operationId": "unlock_api_v1_public_albums__token__unlock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlock",
+        "tags": [
+          "enlaces públicos"
+        ]
+      }
+    },
+    "/api/v1/public/albums/{token}/video/{asset_id}": {
+      "get": {
+        "operationId": "public_video_api_v1_public_albums__token__video__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Video",
+        "tags": [
+          "enlaces públicos"
+        ]
+      }
+    },
     "/api/v1/setup": {
       "get": {
         "operationId": "setup_state_api_v1_setup_get",
@@ -5553,6 +6605,180 @@
         "summary": "Reorder",
         "tags": [
           "álbumes"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/albums/{album_id}/shares": {
+      "get": {
+        "operationId": "list_shares_api_v1_spaces__space_id__albums__album_id__shares_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "album_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Album Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ShareOut"
+                  },
+                  "title": "Response List Shares Api V1 Spaces  Space Id  Albums  Album Id  Shares Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Shares",
+        "tags": [
+          "enlaces públicos"
+        ]
+      },
+      "post": {
+        "operationId": "create_share_api_v1_spaces__space_id__albums__album_id__shares_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "album_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Album Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Share",
+        "tags": [
+          "enlaces públicos"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/albums/{album_id}/shares/{share_id}": {
+      "delete": {
+        "operationId": "revoke_share_api_v1_spaces__space_id__albums__album_id__shares__share_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "album_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Album Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Share Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Share",
+        "tags": [
+          "enlaces públicos"
         ]
       }
     },
@@ -7812,6 +9038,103 @@
         "summary": "Change Member Role",
         "tags": [
           "espacios"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/memories": {
+      "get": {
+        "description": "«Tal día como hoy» de otros años. ``day`` lo pone el cliente: es su hoy, no el del servidor.",
+        "operationId": "memories_api_v1_spaces__space_id__memories_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoriesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Memories",
+        "tags": [
+          "elementos"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/stats": {
+      "get": {
+        "operationId": "stats_api_v1_spaces__space_id__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stats",
+        "tags": [
+          "elementos"
         ]
       }
     },

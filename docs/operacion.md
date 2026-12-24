@@ -124,7 +124,17 @@ otra forma de borrar originales.
 
 El `worker` revisa cada 15 minutos y avisa en Administración si: el disco pasa del 80 % o del 90 %, la
 copia de la base de datos tiene más de 2 horas, hay originales sin copiar desde hace más de 15 minutos,
-la verificación de integridad encuentra problemas, o hay ráfagas de accesos fallidos.
+la verificación de integridad encuentra problemas o lleva más de 9 días sin completarse, hay tareas
+fallidas, o hay ráfagas de accesos fallidos.
+
+Las tareas fallidas se ven en Administración → Estado, con «Reintentar» y «Descartar». Descartar una solo
+la quita de la lista: el original sigue guardado y la foto se puede volver a procesar desde el visor.
+
+## Enlaces públicos
+
+El propietario de un espacio comparte un álbum con «Compartir…»; desde ahí mismo se retira. Para apagarlos
+todos a la vez, `CARRETE_PUBLIC_LINKS=false` en `.env` y `docker compose up -d`: no se crean y los que hubiera
+dejan de abrirse (vuelven si se quita). Qué enseñan y qué no: [ADR 0011](adr/0011-enlaces-publicos.md).
 
 ## Importar fotos antiguas
 
@@ -234,11 +244,52 @@ abrir sin perder nada.
 
 ## Registros
 
-JSON por la salida estándar, una línea por evento, con `request_id`:
+JSON por la salida estándar, una línea por evento, con `request_id`. Cada petición lleva `path` (la
+dirección, sin parámetros) y `route` (la ruta como plantilla, p. ej. `/api/v1/spaces/{space_id}/albums`),
+para agrupar todas las de un mismo tipo:
 
 ```sh
 docker compose logs -f app worker
 docker compose logs app | grep '"level": "error"'
+docker compose logs app | grep '"status": 5'                     # errores del servidor
+docker compose logs --since 1h app | grep -c '"route": "/api/v1/uploads'   # subidas en la última hora
 ```
 
 No contienen contraseñas, *tokens*, IP ni contenido de ficheros.
+
+## Métricas
+
+Para vigilar Carrete desde fuera (Prometheus, Uptime Kuma, Grafana…). Define `CARRETE_METRICS_TOKEN`
+en `.env` (`openssl rand -hex 32`) y reinicia `app`; sin él, `/metrics` no existe.
+
+```sh
+curl -H "Authorization: Bearer $CARRETE_METRICS_TOKEN" http://127.0.0.1:8010/metrics
+```
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: carrete
+    static_configs: [{ targets: ["127.0.0.1:8010"] }]
+    authorization: { credentials: "<CARRETE_METRICS_TOKEN>" }
+```
+
+| Métrica | Qué vigilar |
+|---|---|
+| `carrete_database_up` | `0`: la base de datos no responde (el resto de métricas de estado faltan) |
+| `carrete_http_requests_total{route,status}` | Errores `5xx` y `429` por ruta |
+| `carrete_http_request_duration_seconds` | Histograma de duración por ruta (p. ej. el percentil 95) |
+| `carrete_jobs{state,kind}` | Tareas en cola, en curso y fallidas, por tipo |
+| `carrete_jobs_oldest_ready_age_seconds` | Si pasa de unos minutos, el worker está parado o no da abasto |
+| `carrete_worker_last_seen_timestamp_seconds` | Último latido del worker (uno por minuto) |
+| `carrete_backup_last_success_timestamp_seconds{kind}` | La copia de la base de datos debería ser de hace menos de 2 h |
+| `carrete_backup_last_run_ok{kind}`, `carrete_backup_pending_originals` | Copias fallidas u originales sin copiar |
+| `carrete_integrity_last_run_ok`, `carrete_integrity_problems` | Resultado de la última verificación |
+| `carrete_open_notices{severity}` | Avisos de Administración sin atender |
+| `carrete_disk_free_bytes`, `carrete_disk_total_bytes` | Espacio del disco de los datos |
+| `carrete_build_info{version}`, `carrete_start_time_seconds` | Versión en marcha y reinicios |
+
+Las peticiones se cuentan en memoria y vuelven a cero al reiniciar `app`; el resto se lee de la base
+de datos en cada consulta. No llevan datos personales: las rutas van como plantilla, sin
+identificadores. El latido del worker se ve también en Administración → Estado, que avisa si lleva más
+de 5 minutos callado.

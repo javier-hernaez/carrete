@@ -58,7 +58,7 @@ async function expectAccessible(page: Page) {
   ).toEqual([]);
 }
 
-test("de la instalación a ordenar las fotos", async ({ page }) => {
+test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
@@ -231,6 +231,69 @@ test("de la instalación a ordenar las fotos", async ({ page }) => {
   const albumTags = page.getByRole("group", { name: "Filtrar el álbum por etiqueta" });
   await albumTags.getByRole("button", { name: /Humor\s*1/ }).click();
   await expect(page.getByRole("button", { name: /^Foto del/ })).toHaveCount(1);
+  await expectAccessible(page);
+
+  await albumTags.getByRole("button", { name: "Todas" }).click();
+
+  // Enlace público del álbum: con contraseña, desde otro navegador y sin cuenta
+  await page.getByRole("button", { name: "Compartir…" }).click();
+  const shareDialog = page.getByRole("dialog", { name: "Compartir con un enlace" });
+  await shareDialog.getByLabel("Contraseña (opcional)").fill("abuelos");
+  await expectAccessible(page);
+  await shareDialog.getByRole("button", { name: "Crear enlace" }).click();
+  const shareUrl = await shareDialog.getByText(/\/compartido\//).innerText();
+  const guest = await browser.newContext();
+  const visitor = await guest.newPage();
+  visitor.on("console", (m) => {
+    if (m.type() === "error") consoleErrors.push(m.text());
+  });
+  await visitor.goto(shareUrl);
+  await visitor.getByLabel("Contraseña").fill("equivocada");
+  await visitor.getByRole("button", { name: "Ver el álbum" }).click();
+  await expect(visitor.getByLabel("Contraseña")).toHaveAttribute("aria-invalid", "true");
+  await visitor.getByLabel("Contraseña").fill("abuelos");
+  await visitor.getByRole("button", { name: "Ver el álbum" }).click();
+  await expect(visitor.getByRole("heading", { name: "Asturias 2025" })).toBeVisible();
+  await expectAccessible(visitor);
+  await visitor.getByRole("button", { name: "Pase de fotos" }).click();
+  const slides = visitor.getByRole("dialog", { name: "Visor de fotos" });
+  await expect(slides.locator("img")).toHaveJSProperty("naturalWidth", 640);
+  await expect(slides.getByText("2 de 2")).toBeAttached({ timeout: 10_000 });
+  await visitor.keyboard.press("Escape");
+  await expect(slides.getByRole("link", { name: "Descargar el original" })).toHaveCount(0);
+  // La sesión del visitante no existe: el resto sigue cerrado
+  expect((await visitor.request.get("/api/v1/spaces")).status()).toBe(401);
+  await shareDialog.getByRole("button", { name: "Retirar" }).click();
+  await expect(page.getByText("Enlace retirado: ya no se abre")).toBeVisible();
+  await visitor.goto(shareUrl);
+  await expect(visitor.getByRole("heading", { name: "No se puede abrir" })).toBeVisible();
+  await guest.close();
+  await shareDialog.getByRole("button", { name: "Cerrar" }).click();
+
+  // Descripción y comentario desde el visor; el buscador encuentra la descripción sin tildes
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /^Foto del/ })
+    .first()
+    .click();
+  await expect(visor.getByText("1 de 2")).toBeVisible();
+  await page.keyboard.press("i");
+  await visor.getByLabel("Descripción").fill("Merienda en el jardín");
+  await visor.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Descripción guardada")).toBeVisible();
+  await visor.getByLabel("Escribe un comentario").fill("¡Qué bien lo pasamos!");
+  await visor.getByRole("button", { name: "Comentar", exact: true }).click();
+  await expect(visor.getByRole("listitem").filter({ hasText: "¡Qué bien lo pasamos!" })).toBeVisible();
+  await expectAccessible(page);
+  await page.goBack();
+  await expect(visor).toBeHidden();
+  await page.keyboard.press("/");
+  await page.keyboard.type("merienda jardin");
+  await expect(page.getByText("1 elemento", { exact: true })).toBeVisible();
+
+  // Estadísticas
+  await page.goto("/estadisticas");
+  await expect(page.getByRole("link", { name: "Ver las fotos de 2023" })).toBeVisible();
   await expectAccessible(page);
 
   // Mapa: la foto de Sevilla aparece como una zona; al proveedor solo se le pide el estilo

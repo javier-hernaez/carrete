@@ -8,11 +8,14 @@ import { Logo } from "../design-system/components/Logo";
 import { cx } from "../design-system/cx";
 import { t, type MessageKey } from "../i18n";
 import styles from "./AppShell.module.css";
+import { UploadStatus } from "../features/upload/UploadStatus";
 import { Toaster } from "../features/toast/Toaster";
 import { useSession } from "./session";
 import { applyTheme } from "./theme";
 import { SidebarAlbums } from "./SidebarAlbums";
+import { Shortcuts } from "./Shortcuts";
 import { SpaceSwitcher } from "./SpaceSwitcher";
+import { StatusBanner } from "./StatusBanner";
 
 interface NavItem {
   to: string;
@@ -106,9 +109,12 @@ export function AppShell() {
       </nav>
 
       <main id="contenido" className={cx(styles.main, withFab && styles.mainWithFab)} tabIndex={-1}>
+        <StatusBanner />
         <Outlet />
       </main>
 
+      <UploadStatus />
+      <Shortcuts />
       <Toaster />
       {withFab && (
         <NavLink to="/subir" className={cx(styles.fab)} aria-label={t("action.upload")}>

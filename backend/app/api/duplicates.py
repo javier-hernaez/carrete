@@ -135,6 +135,9 @@ ACTIVITY_ACTIONS = (
     "space.renamed",
     "space.member_removed",
     "export.created",
+    "share.created",
+    "share.revoked",
+    "asset.commented",
 )
 
 

@@ -36,9 +36,10 @@ los ADR de [`adr/`](adr/).
 | `db/` | Motor y sesiones de SQLAlchemy; modelos ORM |
 | `migrations/` | Alembic. Una revisión por cambio de esquema |
 | `jobs/` | Cola sobre PostgreSQL ([ADR 0002](adr/0002-cola-de-tareas-propia.md)), `worker`, manejadores |
-| `api/` | Rutas: salud (`/healthz`, `/readyz`), `/api/v1/…`, errores `problem+json` |
+| `api/` | Rutas: salud (`/healthz`, `/readyz`), métricas (`/metrics`), `/api/v1/…`, errores `problem+json` |
 | `security/` | Cabeceras de seguridad (CSP estricta, HSTS…) e identificador de petición |
 | `observability.py` | Registros JSON por la salida estándar, sin datos personales |
+| `metrics.py` | Métricas en formato Prometheus: peticiones por ruta (plantilla) y estado de cola, worker, copias y disco |
 | `ids.py` | UUIDv7 ([ADR 0006](adr/0006-uuidv7-propio.md)) |
 
 Capas: rutas finas → servicios de dominio (`services/`,
@@ -51,7 +52,9 @@ FastAPI ni del sistema de ficheros real.
 |---|---|
 | `GET /healthz` | El proceso responde (comprobación de salud de Docker) |
 | `GET /readyz` | Base de datos accesible, esquema al día, carpeta de datos escribible. `503` si no |
+| `GET /metrics` | Métricas para Prometheus o similar. Solo con `CARRETE_METRICS_TOKEN`, que se pide como `Bearer` |
 | `GET /api/v1/info` | Nombre, versión y si el mapa está activo (público, sin datos) |
+| `/api/v1/public/albums/{token}` | Álbum compartido con un enlace, sin sesión ([ADR 0011](adr/0011-enlaces-publicos.md)) |
 | `/api/docs` | Documentación interactiva, solo con `CARRETE_ENVIRONMENT=development` |
 | `/assets/*` | Ficheros de la web con *hash*: caché de un año, inmutables |
 | resto | `index.html` de la web (sin caché), o el fichero de la raíz si existe |

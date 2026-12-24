@@ -1,5 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router";
 
 import { canEdit, useSession } from "../../app/session";
@@ -26,19 +25,12 @@ const STATUS: Record<QueueItem["status"], string> = {
 
 export function UploadPage() {
   const { space } = useSession();
-  const queryClient = useQueryClient();
   const { items, running } = useUploadQueue();
   const [dragging, setDragging] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const bridge = androidBridge();
   const mobile = isMobileBrowser();
-
-  // Al terminar un lote, la línea temporal se refresca.
-  useEffect(() => {
-    if (!running && items.some((i) => i.status === "done"))
-      void queryClient.invalidateQueries({ queryKey: ["assets"] });
-  }, [running, items, queryClient]);
 
   if (!space)
     return <EmptyState title="Primero crea un espacio">Ve a «Más → Espacio y miembros».</EmptyState>;

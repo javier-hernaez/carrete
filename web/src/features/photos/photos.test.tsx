@@ -32,6 +32,7 @@ export function makeAsset(n: number, overrides: Partial<AssetItem> = {}): AssetI
     processing_state: "ready",
     source: "camera",
     tag_ids: [],
+    comments: 0,
     ...overrides,
   };
 }

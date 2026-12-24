@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -27,6 +28,8 @@ from app.api import (
     health,
     map,
     meta,
+    metrics,
+    shares,
     spaces,
     tags,
     uploads,
@@ -34,6 +37,7 @@ from app.api import (
 from app.api.errors import install_error_handlers, problem
 from app.config import Settings, get_settings
 from app.db import get_engine
+from app.metrics import HttpMetrics
 from app.security.csrf import CSRFMiddleware
 from app.security.headers import RequestContextMiddleware, SecurityHeadersMiddleware
 
@@ -54,7 +58,7 @@ NOT_COMPRESSED = (
 )
 
 # Rutas que nunca son la web: si no existen, 404 en problem+json en lugar de devolver index.html.
-_NON_SPA_PREFIXES = ("/api/", "/healthz", "/readyz", "/assets/")
+_NON_SPA_PREFIXES = ("/api/", "/healthz", "/readyz", "/metrics", "/assets/")
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
@@ -71,6 +75,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         lifespan=_lifespan,
     )
     app.state.settings = settings
+    app.state.started_at = time.time()
+    app.state.http_metrics = HttpMetrics()
     app.state.engine = engine or get_engine()
     app.state.sessions = sessionmaker(bind=app.state.engine, expire_on_commit=False)
     # Código del asistente inicial: el configurado o uno aleatorio por arranque.
@@ -80,6 +86,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     install_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(metrics.router)
     app.include_router(meta.router)
     app.include_router(auth.router)
     app.include_router(spaces.router)
@@ -87,6 +94,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.include_router(uploads.router)
     app.include_router(assets.router)
     app.include_router(albums.router)
+    app.include_router(shares.router)
     app.include_router(tags.router)
     app.include_router(duplicates.router)
     app.include_router(exports.router)
@@ -110,7 +118,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     )
     app.add_middleware(CSRFMiddleware, public_origin=settings.public_origin)
     app.add_middleware(SecurityHeadersMiddleware, settings=settings)
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, metrics=app.state.http_metrics)
     return app
 
 

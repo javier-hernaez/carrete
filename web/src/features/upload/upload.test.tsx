@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,8 @@ interface FakeOptions {
 }
 
 const started: FakeOptions[] = [];
+/** Cuántas subidas más se cortan por la conexión. */
+let cuts = 0;
 
 vi.mock("tus-js-client", () => ({
   Upload: class {
@@ -26,6 +28,11 @@ vi.mock("tus-js-client", () => ({
     start() {
       started.push(this.options);
       this.options.onProgress?.(this.file.size / 2, this.file.size);
+      if (cuts > 0) {
+        cuts--;
+        this.options.onError?.({ originalResponse: null });
+        return;
+      }
       if (this.file.name.startsWith("mala")) {
         this.options.onError?.({
           originalResponse: {
@@ -88,6 +95,34 @@ describe("subir", () => {
     await user.click(screen.getByRole("button", { name: "Reintentar los fallidos" }));
     await user.click(await screen.findByRole("button", { name: "Limpiar la lista" }));
     expect(screen.queryByText("VID_20230415_183012.mp4")).not.toBeInTheDocument();
+  });
+
+  it("si se corta la conexión, lo dice en cualquier pantalla y lo retoma sola", async () => {
+    const summaries: string[] = [];
+    mockApi({
+      [`POST /api/v1/spaces/${SPACE_A}/assets/check`]: { present: [] },
+      [`POST /api/v1/spaces/${SPACE_A}/uploads/summary`]: (init: RequestInit) => {
+        summaries.push(init.body as string);
+      },
+    });
+    const user = userEvent.setup({ applyAccept: false });
+    renderAt("/subir");
+    cuts = 1;
+    await user.upload(
+      await screen.findByLabelText("Elegir fotos y vídeos"),
+      new File(["cortada"], "cortada.jpg", { type: "image/jpeg" }),
+    );
+    expect(await screen.findByText("Sin conexión: se reintentará sola")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("link", { name: "Fotos" })[0]!);
+    expect(screen.getByRole("link", { name: /sin subir: ver por qué/ })).toHaveAttribute("href", "/subir");
+    // Aún no ha terminado: el resumen espera a que se reintente.
+    expect(summaries).toEqual([]);
+    const before = started.length;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(started.length).toBe(before + 1));
+    await waitFor(() => expect(summaries).toHaveLength(1));
   });
 
   it("un lector no puede subir", async () => {

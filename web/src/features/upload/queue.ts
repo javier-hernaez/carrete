@@ -18,6 +18,8 @@ export interface QueueItem {
   assetId?: string | undefined;
   importId?: string | undefined;
   error?: string | undefined;
+  /** Falló por la conexión, no por el fichero: se reintenta sola. */
+  offline?: boolean | undefined;
 }
 
 export interface QueueSnapshot {
@@ -31,6 +33,7 @@ const CHUNK = 16 * 1024 * 1024;
 const PARALLEL_HASH = 2;
 const PARALLEL_UPLOAD = 2;
 const CHECK_BATCH = 500;
+const OFFLINE_RETRY_MS = 60_000;
 
 export function isMedia(file: File): boolean {
   return ACCEPTED.test(file.type) || EXTENSIONS.test(file.name);
@@ -46,6 +49,7 @@ class UploadQueue {
   private listeners = new Set<() => void>();
   private snapshot: QueueSnapshot = { items: [], running: false };
   private pumping = false;
+  private offlineTimer: number | undefined;
   private finishedBatches = new Set<string>();
 
   subscribe = (listener: () => void) => {
@@ -54,6 +58,17 @@ class UploadQueue {
   };
 
   getSnapshot = () => this.snapshot;
+
+  constructor() {
+    if (typeof window === "undefined") return;
+    window.addEventListener("online", () => {
+      this.retryOffline();
+    });
+    // Cerrar la pestaña a mitad cortaría la subida: el navegador pregunta antes.
+    window.addEventListener("beforeunload", (e) => {
+      if (this.snapshot.running) e.preventDefault();
+    });
+  }
 
   private emit() {
     const running = this.items.some(
@@ -95,9 +110,33 @@ class UploadQueue {
 
   retryFailed() {
     for (const item of this.items)
-      if (item.status === "error") Object.assign(item, { status: "waiting", progress: 0, error: undefined });
+      if (item.status === "error")
+        Object.assign(item, {
+          status: "waiting",
+          progress: 0,
+          error: undefined,
+          offline: undefined,
+        });
     this.emit();
     void this.pump();
+  }
+
+  /** Reintenta lo que se cortó por la conexión (al volver, o pasado un rato por si no hubo aviso). */
+  retryOffline() {
+    window.clearTimeout(this.offlineTimer);
+    const cut = this.items.filter((i) => i.status === "error" && i.offline);
+    if (!cut.length) return;
+    for (const item of cut)
+      Object.assign(item, { status: "waiting", progress: 0, error: undefined, offline: undefined });
+    this.emit();
+    void this.pump();
+  }
+
+  private waitForConnection() {
+    window.clearTimeout(this.offlineTimer);
+    this.offlineTimer = window.setTimeout(() => {
+      this.retryOffline();
+    }, OFFLINE_RETRY_MS);
   }
 
   private async pump() {
@@ -204,10 +243,15 @@ class UploadQueue {
           if (status === 409 && response?.getBody().includes("duplicate")) {
             this.update(item, { status: "duplicate", progress: 1 });
           } else {
+            const offline = status === 0 || status === 502 || status === 503 || status === 504;
             this.update(item, {
               status: "error",
-              error: problemDetail(response) ?? "Falló la subida; se puede reintentar",
+              offline,
+              error: offline
+                ? "Sin conexión: se reintentará sola"
+                : (problemDetail(response) ?? "Falló la subida; se puede reintentar"),
             });
+            if (offline) this.waitForConnection();
           }
           resolve();
         },
@@ -223,6 +267,8 @@ class UploadQueue {
   private reportFinishedSpaces() {
     if (this.items.some((i) => i.status === "waiting" || i.status === "hashing" || i.status === "uploading"))
       return;
+    // Lo cortado por la conexión se va a reintentar: el resumen se manda cuando acabe de verdad.
+    if (this.items.some((i) => i.status === "error" && i.offline)) return;
     const spaces = new Set(this.items.map((i) => i.spaceId));
     for (const space of spaces) {
       const group = this.items.filter((i) => i.spaceId === space);

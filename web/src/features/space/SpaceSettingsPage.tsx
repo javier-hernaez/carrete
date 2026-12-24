@@ -9,6 +9,7 @@ import { isOwner, useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
 import { Alert, Card, PageTitle } from "../../design-system/components/Card";
 import { SelectField, TextField } from "../../design-system/components/Field";
+import { CopyLink } from "../share/CopyLink";
 import styles from "../page.module.css";
 
 export function SpaceSettingsPage() {
@@ -146,12 +147,7 @@ function InviteCard() {
       </div>
       <RoleSummary role={role} />
       {create.data?.url && (
-        <>
-          <p className={styles.link}>{create.data.url}</p>
-          <Button onClick={() => void navigator.clipboard.writeText(create.data.url ?? "")}>
-            Copiar enlace
-          </Button>
-        </>
+        <CopyLink url={create.data.url} title={`Invitación a «${space?.name ?? "Carrete"}»`} />
       )}
       {(pending.data?.length ?? 0) > 0 && (
         <ul className={styles.list} aria-label="Invitaciones pendientes">

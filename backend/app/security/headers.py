@@ -13,9 +13,11 @@ import time
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
+from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import Settings
+from app.metrics import UNMATCHED, HttpMetrics
 from app.observability import request_id_var
 
 log = logging.getLogger("carrete.access")
@@ -56,6 +58,7 @@ def security_headers(settings: Settings) -> list[tuple[bytes, bytes]]:
         "content-security-policy": build_csp(settings),
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
+        "x-robots-tag": "noindex, nofollow",
         "referrer-policy": "same-origin",
         "cross-origin-opener-policy": "same-origin",
         "cross-origin-resource-policy": "same-origin",
@@ -95,11 +98,41 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
-class RequestContextMiddleware:
-    """Asigna un identificador a cada petición, lo devuelve en ``X-Request-ID`` y registra el acceso."""
+def route_template(scope: Scope) -> str:
+    """La ruta que ha atendido la petición como plantilla (``/api/v1/assets/{asset_id}``), sin datos.
 
-    def __init__(self, app: ASGIApp, quiet_paths: Iterable[str] = ("/healthz",)) -> None:
+    Se lee después de enrutar: el enrutador deja en ``scope["route"]`` la ruta elegida.
+    """
+    route = scope.get("route")
+    path = getattr(route, "path", None)
+    if not path:
+        return UNMATCHED
+    return f"{path}/{{path}}" if isinstance(route, Mount) else str(path)
+
+
+# Páginas de la web cuya dirección lleva un secreto (invitación, restablecimiento, enlace público).
+_SECRET_PAGE_RE = re.compile(r"^/(invitacion|restablecer|compartido)/[^/]+")
+
+
+def loggable_path(path: str, route: str) -> str:
+    """La ruta para el registro, sin *tokens*: quien lea los registros no debe poder usar un enlace."""
+    if "{token}" in route:
+        return route
+    return _SECRET_PAGE_RE.sub(r"/\1/{token}", path)
+
+
+class RequestContextMiddleware:
+    """Asigna un identificador a cada petición, lo devuelve en ``X-Request-ID``, registra el acceso y lo
+    cuenta en las métricas (sin las rutas silenciosas: salud y métricas, que se consultan sin parar)."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        metrics: HttpMetrics | None = None,
+        quiet_paths: Iterable[str] = ("/healthz", "/metrics"),
+    ) -> None:
         self.app = app
+        self.metrics = metrics
         self.quiet_paths = frozenset(quiet_paths)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -126,16 +159,23 @@ class RequestContextMiddleware:
         finally:
             path = scope.get("path", "")
             if path not in self.quiet_paths:
+                seconds = time.perf_counter() - started
+                method = str(scope.get("method", ""))
+                route = route_template(scope)
+                path = loggable_path(path, route)
+                if self.metrics is not None:
+                    self.metrics.observe(method, route, status, seconds)
                 log.info(
                     "%s %s %s",
-                    scope.get("method"),
+                    method,
                     path,
                     status,
                     extra={
-                        "method": scope.get("method"),
+                        "method": method,
                         "path": path,  # sin parámetros de consulta: pueden llevar datos
+                        "route": route,  # la misma para todas las fotos, álbumes…: para agrupar
                         "status": status,
-                        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                        "duration_ms": round(seconds * 1000, 1),
                     },
                 )
             request_id_var.reset(token)

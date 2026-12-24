@@ -366,6 +366,7 @@ def test_scheduler_enqueues_periodic_tasks(sessions: sessionmaker[Session]) -> N
             "expire_exports",
             "build_library",
             "backfill_places",
+            "purge_jobs",
         }
         assert enqueue_due(s) == []  # no se repiten hasta que toque
 

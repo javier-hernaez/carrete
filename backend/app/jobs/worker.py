@@ -3,6 +3,8 @@
 Corre en su propio contenedor, sin acceso a red. Señales:
 - ``SIGTERM``/``SIGINT``: termina la tarea en curso y sale (cierre ordenado).
 - Escribe un latido en ``/tmp/carrete-worker-alive`` en cada vuelta; el healthcheck lo comprueba.
+- Cada minuto deja también un latido en la base de datos (``app_state``, clave ``worker``), para que
+  Administración y ``/metrics`` sepan si sigue vivo: el contenedor ``app`` no ve su ``/tmp``.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import socket
 import threading
 import time
 import traceback
+from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
 from types import FrameType
@@ -29,6 +32,8 @@ log = logging.getLogger(__name__)
 
 HEARTBEAT = Path("/tmp/carrete-worker-alive")  # noqa: S108  # nosec B108  # tmpfs del contenedor
 STALE_AFTER = timedelta(minutes=30)
+HEARTBEAT_SECONDS = 30.0
+MAX_TASK = timedelta(hours=4)  # más que la conversión de vídeo más larga permitida
 
 
 class Worker:
@@ -76,7 +81,7 @@ class Worker:
                 raise LookupError(f"Sin manejador para «{job.kind}»")
             # Las tareas largas (exportar, importar) confirman por el camino para guardar su progreso;
             # al terminar se confirma lo que quede. Si fallan, lo no confirmado se deshace.
-            with self.sessions() as session:
+            with self.beating(), self.sessions() as session:
                 fn(session, job.payload)
                 session.commit()
         except Exception as exc:
@@ -102,6 +107,10 @@ class Worker:
         with self.sessions() as session:
             requeued = queue.requeue_stale(session, STALE_AFTER)
             ratelimit.purge_old(session)
+            from app import __version__
+            from app.services.status import put_state
+
+            put_state(session, "worker", {"version": __version__})
             session.commit()
             from app.jobs.schedule import enqueue_due
 
@@ -113,6 +122,25 @@ class Worker:
                 purge_expired(session, Storage(self.data_dir))
         if requeued:
             log.warning("Tareas abandonadas devueltas a la cola", extra={"count": requeued})
+
+    @contextlib.contextmanager
+    def beating(self) -> Iterator[None]:
+        """Sigue latiendo durante una tarea larga: convertir un vídeo puede llevar una hora y sin esto el
+        contenedor parecería colgado. Pasado ``MAX_TASK`` deja de latir: entonces sí es un cuelgue."""
+        finished = threading.Event()
+
+        def beat() -> None:
+            limit = time.monotonic() + MAX_TASK.total_seconds()
+            while not finished.wait(HEARTBEAT_SECONDS) and time.monotonic() < limit:
+                self.heartbeat()
+
+        thread = threading.Thread(target=beat, name="latido", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            finished.set()
+            thread.join()
 
     @staticmethod
     def heartbeat() -> None:

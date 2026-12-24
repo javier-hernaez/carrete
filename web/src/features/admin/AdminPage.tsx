@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, type AdminUser } from "../../api/client";
+import { api, type AdminStatus, type AdminUser } from "../../api/client";
 import { errorMessage } from "../../app/errors";
 import { useSession } from "../../app/session";
 import { Button } from "../../design-system/components/Button";
@@ -9,6 +9,7 @@ import { Alert, Card, PageTitle } from "../../design-system/components/Card";
 import { TextField } from "../../design-system/components/Field";
 import { formatBytes } from "../photos/format";
 import { showToast } from "../toast/toast";
+import { CopyLink } from "../share/CopyLink";
 import styles from "../page.module.css";
 
 const dateTime = new Intl.DateTimeFormat("es", { dateStyle: "short", timeStyle: "short" });
@@ -90,7 +91,7 @@ function PeopleCard() {
       {link && (
         <>
           <p className={styles.muted}>Enlace de un solo uso. Envíaselo por un canal de confianza:</p>
-          <p className={styles.link}>{link}</p>
+          <CopyLink url={link} title="Acceso a Carrete" />
         </>
       )}
       <ul className={styles.list}>
@@ -213,6 +214,9 @@ function age(iso: string | null | undefined): string {
   return hours < 48 ? `hace ${hours} h` : `hace ${Math.round(hours / 24)} días`;
 }
 
+/** Sin latido en 5 minutos (late cada uno), el worker está parado o colgado. */
+const WORKER_SILENT_MS = 5 * 60_000;
+
 function StatusCard() {
   const status = useQuery({
     queryKey: ["admin", "status"],
@@ -228,8 +232,18 @@ function StatusCard() {
     );
   const used = s.disk.total ? s.disk.used / s.disk.total : 0;
   const db = s.backup.database;
+  // Respecto a cuándo llegó el estado (se pide cada minuto), no a «ahora»: así el render es puro.
+  const workerSilent = s.worker
+    ? status.dataUpdatedAt - new Date(s.worker.seen_at).getTime() > WORKER_SILENT_MS
+    : false;
   return (
     <Card title="Estado">
+      {workerSilent && (
+        <Alert tone="danger">
+          El proceso de tareas no da señales desde {age(s.worker?.seen_at)}: no se procesan fotos nuevas,
+          copias ni exportaciones. Revisa «docker compose logs worker».
+        </Alert>
+      )}
       {s.backup.agent.same_disk !== false && (
         <Alert tone="warning">
           Las copias están en el mismo disco que las fotos: protegen de errores y borrados, no de la rotura
@@ -281,6 +295,11 @@ function StatusCard() {
           .map(([k, v]) => `${k} ${v}`)
           .join(" · ") || "vacía"}
         <br />
+        <strong>Proceso de tareas:</strong>{" "}
+        {s.worker
+          ? `${workerSilent ? "SIN SEÑALES" : "en marcha"}, último latido ${age(s.worker.seen_at)}`
+          : "aún sin latido"}
+        <br />
         <strong>Biblioteca en disco:</strong>{" "}
         {s.library.built_at
           ? `${s.library.files ?? 0} ficheros, ${age(s.library.built_at)}`
@@ -297,18 +316,72 @@ function StatusCard() {
         <br />
         <strong>Versión:</strong> {s.version}
       </p>
-      {s.failed_jobs.length > 0 && (
-        <details>
-          <summary>Tareas fallidas ({s.failed_jobs.length})</summary>
-          <ul className={styles.list}>
-            {s.failed_jobs.map((j, i) => (
-              <li key={i} className={styles.muted}>
-                {j.kind}: {j.error}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {s.failed_jobs.length > 0 && <FailedJobs jobs={s.failed_jobs} />}
     </Card>
+  );
+}
+
+const JOB_LABEL: Record<string, string> = {
+  process_asset: "Procesar una foto o un vídeo",
+  public_video: "Preparar un vídeo para un enlace público",
+  build_export: "Preparar una exportación",
+  import_zip: "Importar un ZIP",
+  build_library: "Regenerar la biblioteca en disco",
+  purge_trash: "Vaciar lo caducado de la papelera",
+  storage_report: "Calcular el espacio ocupado",
+  health_checks: "Comprobaciones de salud",
+  expire_exports: "Borrar exportaciones caducadas",
+  backfill_places: "Poner nombre a los lugares",
+  purge_jobs: "Limpiar el historial de tareas",
+};
+
+function FailedJobs({ jobs }: { jobs: AdminStatus["failed_jobs"] }) {
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin", "status"] });
+  const onError = (e: unknown) => showToast(errorMessage(e), { tone: "danger" });
+  const retry = useMutation({
+    mutationFn: (id?: string) => api.adminRetryJobs(id),
+    onSuccess: ({ count }) => {
+      showToast(
+        count === 0
+          ? "Ya no había nada que reintentar"
+          : count === 1
+            ? "Se vuelve a intentar"
+            : `Se vuelven a intentar ${count}`,
+      );
+      return refresh();
+    },
+    onError,
+  });
+  const discard = useMutation({ mutationFn: api.adminDiscardJob, onSuccess: refresh, onError });
+  return (
+    <section aria-labelledby="fallidas">
+      <div className={styles.row}>
+        <h3 id="fallidas" className={styles.grow}>
+          Tareas fallidas
+        </h3>
+        <Button onClick={() => retry.mutate(undefined)} disabled={retry.isPending}>
+          Reintentar todas
+        </Button>
+      </div>
+      <ul className={styles.list}>
+        {jobs.map((j) => (
+          <li key={j.id} className={styles.row}>
+            <div className={styles.grow}>
+              {JOB_LABEL[j.kind] ?? j.kind}
+              <div className={styles.muted}>
+                {age(j.at)} · {j.error}
+              </div>
+            </div>
+            <Button variant="ghost" onClick={() => retry.mutate(j.id)} disabled={retry.isPending}>
+              Reintentar
+            </Button>
+            <Button variant="ghost" onClick={() => discard.mutate(j.id)} disabled={discard.isPending}>
+              Descartar
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

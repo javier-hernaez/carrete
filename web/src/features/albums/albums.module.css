@@ -217,3 +217,10 @@ input.title:focus {
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
+
+.toolbarStart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

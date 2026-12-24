@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     )
 
     require_2fa: bool = True
+    # Enlaces públicos a un álbum. Con «false» no se pueden crear y los que hubiera dejan de abrirse.
+    public_links: bool = True
     # Código del asistente inicial. Si no se define, se genera uno y se imprime en el registro.
     setup_token: SecretStr | None = None
     max_upload_bytes: int = Field(default=10 * GIB, gt=0)
@@ -63,6 +65,8 @@ class Settings(BaseSettings):
     duplicate_distance: int = Field(default=6, ge=0, le=20)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "text"] = "json"
+    # Sin definir, /metrics no existe. Con valor, se pide con «Authorization: Bearer <token>».
+    metrics_token: SecretStr | None = None
 
     worker_poll_seconds: float = Field(default=2.0, gt=0)
 
@@ -95,6 +99,15 @@ class Settings(BaseSettings):
             raise ValueError("debe tener al menos 32 caracteres (genérala con: openssl rand -base64 48)")
         if len(set(secret)) < 10:
             raise ValueError("no parece aleatoria; genérala con: openssl rand -base64 48")
+        return value
+
+    @field_validator("metrics_token")
+    @classmethod
+    def _check_metrics_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or value.get_secret_value() == "":
+            return None
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("debe tener al menos 32 caracteres (genérala con: openssl rand -hex 32)")
         return value
 
     @field_validator("public_url", "map_style_url")

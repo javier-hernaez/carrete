@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import type { AssetItem } from "../../api/client";
 import { AlbumPicker } from "../selection/AlbumPicker";
@@ -23,13 +23,48 @@ export function ViewerActions({
   const [dialog, setDialog] = useState<"album" | "tags" | "date" | null>(null);
   const ids = [asset.id];
   const tagIds = asset.tag_ids ?? [];
+  const keep = () => void actions.review(ids, asset.review_state === "kept" ? "pending" : "kept");
+  const discard = () => {
+    if (asset.review_state !== "discarded") onRemoved();
+    void actions.review(ids, asset.review_state === "discarded" ? "pending" : "discarded");
+  };
+  const favorite = () => void actions.favorite(ids, !asset.is_favorite);
+  const trash = () => {
+    onRemoved();
+    void actions.trash(ids);
+  };
+
+  // Los mismos atajos que en Revisar. Todo se puede deshacer desde el aviso.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof Element && e.target.closest("input, textarea, select, dialog")) return;
+    const key = e.key.toLowerCase();
+    if (key === "f") favorite();
+    else if (key === "v") keep();
+    else if (key === "x") discard();
+    else if (key === "delete") trash();
+    else if (key === "e") setDialog("tags");
+    else if (key === "a") setDialog("album");
+    else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      onKey(e);
+    };
+    window.addEventListener("keydown", handler);
+    return () => {
+      window.removeEventListener("keydown", handler);
+    };
+  }, []);
   return (
     <>
       <button
         type="button"
         className={styles.action}
         aria-pressed={asset.review_state === "kept"}
-        onClick={() => void actions.review(ids, asset.review_state === "kept" ? "pending" : "kept")}
+        onClick={keep}
+        title="Vale (V)"
       >
         ✓ Vale
       </button>
@@ -37,10 +72,8 @@ export function ViewerActions({
         type="button"
         className={styles.action}
         aria-pressed={asset.review_state === "discarded"}
-        onClick={() => {
-          if (asset.review_state !== "discarded") onRemoved();
-          void actions.review(ids, asset.review_state === "discarded" ? "pending" : "discarded");
-        }}
+        onClick={discard}
+        title="No vale (X)"
       >
         ✕ No vale
       </button>
@@ -48,7 +81,8 @@ export function ViewerActions({
         type="button"
         className={styles.action}
         aria-pressed={asset.is_favorite}
-        onClick={() => void actions.favorite(ids, !asset.is_favorite)}
+        onClick={favorite}
+        title="Favorita (F)"
       >
         ★ Favorita
       </button>
@@ -67,14 +101,7 @@ export function ViewerActions({
         Fecha…
       </button>
       {extra}
-      <button
-        type="button"
-        className={styles.action}
-        onClick={() => {
-          onRemoved();
-          void actions.trash(ids);
-        }}
-      >
+      <button type="button" className={styles.action} onClick={trash} title="Eliminar (Supr)">
         Eliminar
       </button>
       {dialog === "album" && (

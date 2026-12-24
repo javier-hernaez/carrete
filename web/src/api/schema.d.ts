@@ -38,6 +38,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/jobs/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Jobs
+         * @description Reintenta una tarea fallida o, sin ``job_id``, todas.
+         */
+        post: operations["retry_jobs_api_v1_admin_jobs_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Discard Job
+         * @description Olvida una tarea fallida. Lo que falló (la foto, la exportación) sigue donde estaba.
+         */
+        delete: operations["discard_job_api_v1_admin_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/library/rebuild": {
         parameters: {
             query?: never;
@@ -273,6 +313,41 @@ export interface paths {
         patch: operations["update_asset_api_v1_assets__asset_id__patch"];
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Comments */
+        get: operations["list_comments_api_v1_assets__asset_id__comments_get"];
+        put?: never;
+        /** Add Comment */
+        post: operations["add_comment_api_v1_assets__asset_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Comment */
+        delete: operations["delete_comment_api_v1_assets__asset_id__comments__comment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}/original": {
         parameters: {
             query?: never;
@@ -304,6 +379,26 @@ export interface paths {
         get: operations["preview_api_v1_assets__asset_id__preview_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/reprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reprocess
+         * @description Reintenta el procesado de una foto que falló.
+         */
+        post: operations["reprocess_api_v1_assets__asset_id__reprocess_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -779,6 +874,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/albums/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Album */
+        get: operations["public_album_api_v1_public_albums__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/albums/{token}/items/{asset_id}/{size}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Image */
+        get: operations["public_image_api_v1_public_albums__token__items__asset_id___size__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/albums/{token}/original/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Original
+         * @description Descarga del original, solo si el propietario lo permitió. Con un nombre neutro.
+         */
+        get: operations["public_original_api_v1_public_albums__token__original__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/albums/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock */
+        post: operations["unlock_api_v1_public_albums__token__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/albums/{token}/video/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Video */
+        get: operations["public_video_api_v1_public_albums__token__video__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup": {
         parameters: {
             query?: never;
@@ -902,6 +1085,41 @@ export interface paths {
         /** Reorder */
         post: operations["reorder_api_v1_spaces__space_id__albums__album_id__reorder_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/spaces/{space_id}/albums/{album_id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Shares */
+        get: operations["list_shares_api_v1_spaces__space_id__albums__album_id__shares_get"];
+        put?: never;
+        /** Create Share */
+        post: operations["create_share_api_v1_spaces__space_id__albums__album_id__shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/spaces/{space_id}/albums/{album_id}/shares/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Share */
+        delete: operations["revoke_share_api_v1_spaces__space_id__albums__album_id__shares__share_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1252,6 +1470,43 @@ export interface paths {
         patch: operations["change_member_role_api_v1_spaces__space_id__members__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/spaces/{space_id}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Memories
+         * @description «Tal día como hoy» de otros años. ``day`` lo pone el cliente: es su hoy, no el del servidor.
+         */
+        get: operations["memories_api_v1_spaces__space_id__memories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/spaces/{space_id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stats */
+        get: operations["stats_api_v1_spaces__space_id__stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spaces/{space_id}/suggestions": {
         parameters: {
             query?: never;
@@ -1543,6 +1798,8 @@ export interface components {
             last: string | null;
             /** Name */
             name: string;
+            /** Shared */
+            shared: boolean;
             /**
              * Sort Mode
              * @enum {string}
@@ -1579,6 +1836,11 @@ export interface components {
             }[];
             /** Camera */
             camera: string | null;
+            /**
+             * Comments
+             * @default 0
+             */
+            comments: number;
             /** Contributors */
             contributors: components["schemas"]["ContributorOut"][];
             /** Date Doubtful */
@@ -1675,6 +1937,11 @@ export interface components {
         };
         /** AssetOut */
         AssetOut: {
+            /**
+             * Comments
+             * @default 0
+             */
+            comments: number;
             /** Date Doubtful */
             date_doubtful: boolean;
             /** Duration Ms */
@@ -1812,6 +2079,13 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** CameraStats */
+        CameraStats: {
+            /** Count */
+            count: number;
+            /** Name */
+            name: string;
+        };
         /** CheckIn */
         CheckIn: {
             /** Sha256 */
@@ -1844,6 +2118,30 @@ export interface components {
         CodeOut: {
             /** Code */
             code: string;
+        };
+        /** CommentIn */
+        CommentIn: {
+            /** Body */
+            body: string;
+        };
+        /** CommentOut */
+        CommentOut: {
+            /** Author */
+            author: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mine */
+            mine: boolean;
         };
         /** ContributorOut */
         ContributorOut: {
@@ -1911,6 +2209,11 @@ export interface components {
         DuplicateMemberOut: {
             /** Best */
             best: boolean;
+            /**
+             * Comments
+             * @default 0
+             */
+            comments: number;
             /** Date Doubtful */
             date_doubtful: boolean;
             /** Duration Ms */
@@ -2235,6 +2538,20 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MemoriesOut */
+        MemoriesOut: {
+            /** Exact */
+            exact: boolean;
+            /** Memories */
+            memories: components["schemas"]["MemoryOut"][];
+        };
+        /** MemoryOut */
+        MemoryOut: {
+            /** Items */
+            items: components["schemas"]["AssetOut"][];
+            /** Year */
+            year: number;
+        };
         /** MonthCount */
         MonthCount: {
             /** Count */
@@ -2358,6 +2675,56 @@ export interface components {
             /** Sessions Closed */
             sessions_closed: number;
         };
+        /** PersonStats */
+        PersonStats: {
+            /** Bytes */
+            bytes: number;
+            /** Count */
+            count: number;
+            /** Name */
+            name: string | null;
+        };
+        /** PublicAlbum */
+        PublicAlbum: {
+            /** Allow Download */
+            allow_download: boolean;
+            /** Description */
+            description: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Items */
+            items: components["schemas"]["PublicItem"][];
+            /** Name */
+            name: string;
+        };
+        /** PublicItem */
+        PublicItem: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "photo" | "video";
+            /** Thumbhash */
+            thumbhash: string | null;
+            /** Video Ready */
+            video_ready: boolean;
+            /** Width */
+            width: number | null;
+        };
         /** Readiness */
         Readiness: {
             /** Checks */
@@ -2418,6 +2785,11 @@ export interface components {
             /** Trashed */
             trashed: string[];
         };
+        /** RetriedOut */
+        RetriedOut: {
+            /** Count */
+            count: number;
+        };
         /** RoleIn */
         RoleIn: {
             /**
@@ -2471,6 +2843,46 @@ export interface components {
         SetupState: {
             /** Needed */
             needed: boolean;
+        };
+        /** ShareIn */
+        ShareIn: {
+            /**
+             * Allow Download
+             * @default false
+             */
+            allow_download: boolean;
+            /**
+             * Days
+             * @default 30
+             */
+            days: number | null;
+            /** Password */
+            password?: string | null;
+        };
+        /** ShareOut */
+        ShareOut: {
+            /** Allow Download */
+            allow_download: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Has Password */
+            has_password: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Viewed At */
+            last_viewed_at: string | null;
+            /** Url */
+            url?: string | null;
+            /** Views */
+            views: number;
         };
         /** SpaceIn */
         SpaceIn: {
@@ -2527,6 +2939,31 @@ export interface components {
              * @enum {string}
              */
             stage: "full" | "totp" | "enroll";
+        };
+        /** StatsOut */
+        StatsOut: {
+            /** Bytes */
+            bytes: number;
+            /** Cameras */
+            cameras: components["schemas"]["CameraStats"][];
+            /** Favorites */
+            favorites: number;
+            /** First */
+            first: string | null;
+            /** Last */
+            last: string | null;
+            /** Located */
+            located: number;
+            /** People */
+            people: components["schemas"]["PersonStats"][];
+            /** Photos */
+            photos: number;
+            /** Video Ms */
+            video_ms: number;
+            /** Videos */
+            videos: number;
+            /** Years */
+            years: components["schemas"]["YearStats"][];
         };
         /** SuggestionOut */
         SuggestionOut: {
@@ -2587,6 +3024,11 @@ export interface components {
             /** Secret */
             secret: string;
         };
+        /** UnlockIn */
+        UnlockIn: {
+            /** Password */
+            password: string;
+        };
         /** UploadSummaryIn */
         UploadSummaryIn: {
             /** Duplicates */
@@ -2635,6 +3077,15 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** YearStats */
+        YearStats: {
+            /** Photos */
+            photos: number;
+            /** Videos */
+            videos: number;
+            /** Year */
+            year: number;
         };
     };
     responses: never;
@@ -2697,6 +3148,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+        };
+    };
+    retry_jobs_api_v1_admin_jobs_retry_post: {
+        parameters: {
+            query?: {
+                job_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetriedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_job_api_v1_admin_jobs__job_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3073,6 +3584,102 @@ export interface operations {
             };
         };
     };
+    list_comments_api_v1_assets__asset_id__comments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_comment_api_v1_assets__asset_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_comment_api_v1_assets__asset_id__comments__comment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     original_api_v1_assets__asset_id__original_get: {
         parameters: {
             query?: never;
@@ -3115,6 +3722,35 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reprocess_api_v1_assets__asset_id__reprocess_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3937,6 +4573,161 @@ export interface operations {
             };
         };
     };
+    public_album_api_v1_public_albums__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAlbum"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_image_api_v1_public_albums__token__items__asset_id___size__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                size: "thumb" | "preview";
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_original_api_v1_public_albums__token__original__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_api_v1_public_albums__token__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_video_api_v1_public_albums__token__video__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     setup_state_api_v1_setup_get: {
         parameters: {
             query?: never;
@@ -4322,6 +5113,105 @@ export interface operations {
                 "application/json": components["schemas"]["ReorderIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_shares_api_v1_spaces__space_id__albums__album_id__shares_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_share_api_v1_spaces__space_id__albums__album_id__shares_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_share_api_v1_spaces__space_id__albums__album_id__shares__share_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+                album_id: string;
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {
@@ -5136,6 +6026,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    memories_api_v1_spaces__space_id__memories_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stats_api_v1_spaces__space_id__stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsOut"];
+                };
             };
             /** @description Validation Error */
             422: {

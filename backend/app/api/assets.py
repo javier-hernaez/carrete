@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,7 +17,7 @@ from sqlalchemy import select
 
 from app.api.deps import DB, FullAuth, ReqInfo
 from app.api.uploads import StorageDep
-from app.db.models import AssetContribution, Blob, User
+from app.db.models import Asset, AssetContribution, Blob, User
 from app.services import assets as service
 from app.services import audit, spaces
 from app.services.errors import NotFound
@@ -83,11 +84,10 @@ class AssetOut(BaseModel):
     processing_state: str
     source: Source
     tag_ids: list[uuid.UUID] = Field(default_factory=list)
+    comments: int = 0
 
 
-def asset_out(a: object, tag_ids: list[uuid.UUID] | None = None) -> AssetOut:
-    from app.db.models import Asset
-
+def asset_out(a: object, tag_ids: list[uuid.UUID] | None = None, comments: int = 0) -> AssetOut:
     assert isinstance(a, Asset)
     return AssetOut(
         id=a.id,
@@ -104,7 +104,18 @@ def asset_out(a: object, tag_ids: list[uuid.UUID] | None = None) -> AssetOut:
         processing_state=a.processing_state,
         source=a.source,  # type: ignore[arg-type]
         tag_ids=tag_ids or [],
+        comments=comments,
     )
+
+
+def assets_out(db: DB, found: Sequence[Asset]) -> list[AssetOut]:
+    """Una lista con las etiquetas y el número de comentarios de cada una."""
+    from app.services import comments
+    from app.services.tags import tag_ids_by_asset
+
+    ids = [a.id for a in found]
+    tags, counts = tag_ids_by_asset(db, ids), comments.counts(db, ids)
+    return [asset_out(a, tags.get(a.id), counts.get(a.id, 0)) for a in found]
 
 
 class AssetPage(BaseModel):
@@ -176,10 +187,7 @@ def list_assets(
     items, next_cursor = service.list_assets(
         db, space_id, filters, cursor=cursor, limit=limit, order=order, offset=offset
     )
-    from app.services.tags import tag_ids_by_asset
-
-    tags = tag_ids_by_asset(db, (a.id for a in items))
-    return AssetPage(items=[asset_out(a, tags.get(a.id)) for a in items], next_cursor=next_cursor)
+    return AssetPage(items=assets_out(db, items), next_cursor=next_cursor)
 
 
 @router.get("/spaces/{space_id}/assets/random", response_model=AssetOut | None)
@@ -187,11 +195,68 @@ def random_asset(space_id: uuid.UUID, current: FullAuth, db: DB, filters: Filter
     """Un elemento al azar de todo el espacio (con o sin álbum), con los mismos filtros que la lista."""
     spaces.access(db, current.user, space_id)
     asset = service.random_asset(db, space_id, filters)
-    if asset is None:
-        return None
-    from app.services.tags import tag_ids_by_asset
+    return assets_out(db, [asset])[0] if asset is not None else None
 
-    return asset_out(asset, tag_ids_by_asset(db, [asset.id]).get(asset.id))
+
+class MemoryOut(BaseModel):
+    year: int
+    items: list[AssetOut]
+
+
+class MemoriesOut(BaseModel):
+    exact: bool  # son de este mismo día; si no, de esta semana
+    memories: list[MemoryOut]
+
+
+@router.get("/spaces/{space_id}/memories", response_model=MemoriesOut)
+def memories(space_id: uuid.UUID, day: date, current: FullAuth, db: DB) -> MemoriesOut:
+    """«Tal día como hoy» de otros años. ``day`` lo pone el cliente: es su hoy, no el del servidor."""
+    from app.services.memories import on_this_day
+
+    spaces.access(db, current.user, space_id)
+    exact, found = on_this_day(db, space_id, day)
+    return MemoriesOut(
+        exact=exact, memories=[MemoryOut(year=m.year, items=assets_out(db, m.assets)) for m in found]
+    )
+
+
+class YearStats(BaseModel):
+    year: int
+    photos: int
+    videos: int
+
+
+class PersonStats(BaseModel):
+    name: str | None
+    count: int
+    bytes: int
+
+
+class CameraStats(BaseModel):
+    name: str
+    count: int
+
+
+class StatsOut(BaseModel):
+    photos: int
+    videos: int
+    bytes: int
+    favorites: int
+    located: int
+    video_ms: int
+    first: datetime | None
+    last: datetime | None
+    years: list[YearStats]
+    people: list[PersonStats]
+    cameras: list[CameraStats]
+
+
+@router.get("/spaces/{space_id}/stats", response_model=StatsOut)
+def stats(space_id: uuid.UUID, current: FullAuth, db: DB) -> StatsOut:
+    from app.services.stats import of_space
+
+    spaces.access(db, current.user, space_id)
+    return StatsOut.model_validate(of_space(db, space_id))
 
 
 class MonthCount(BaseModel):
@@ -275,11 +340,13 @@ def get_asset(asset_id: uuid.UUID, current: FullAuth, db: DB) -> AssetDetail:
         .where(AssetContribution.asset_id == asset.id)
         .order_by(AssetContribution.uploaded_at)
     ).all()
-    from app.services import albums, tags
+    from app.services import albums, comments, tags
 
     tag_list = tags.tags_of(db, asset.id)
     return AssetDetail(
-        **asset_out(asset, [uuid.UUID(t["id"]) for t in tag_list]).model_dump(),
+        **asset_out(
+            asset, [uuid.UUID(t["id"]) for t in tag_list], comments.counts(db, [asset.id]).get(asset.id, 0)
+        ).model_dump(),
         space_id=asset.space_id,
         original_filename=asset.original_filename,
         size_bytes=blob.size_bytes,
@@ -432,6 +499,65 @@ def update_asset(asset_id: uuid.UUID, body: AssetPatch, current: FullAuth, db: D
     asset, _, _ = service.access_asset(db, current.user, asset_id, "collaborator")
     if body.description is not None:
         asset.description = body.description.strip() or None
+    db.commit()
+
+
+@router.post("/assets/{asset_id}/reprocess", status_code=204)
+def reprocess(asset_id: uuid.UUID, current: FullAuth, db: DB) -> None:
+    """Reintenta el procesado de una foto que falló."""
+    asset, _, _ = service.access_asset(db, current.user, asset_id, "collaborator")
+    service.reprocess(db, asset)
+    db.commit()
+
+
+class CommentOut(BaseModel):
+    id: uuid.UUID
+    author: str | None
+    mine: bool
+    body: str
+    created_at: datetime
+
+
+class CommentIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+@router.get("/assets/{asset_id}/comments", response_model=list[CommentOut])
+def list_comments(asset_id: uuid.UUID, current: FullAuth, db: DB) -> list[CommentOut]:
+    from app.services import comments
+
+    service.access_asset(db, current.user, asset_id)
+    return [
+        CommentOut(
+            id=c.id, author=name, mine=c.user_id == current.user.id, body=c.body, created_at=c.created_at
+        )
+        for c, name in comments.of_asset(db, asset_id)
+    ]
+
+
+@router.post("/assets/{asset_id}/comments", response_model=CommentOut, status_code=201)
+def add_comment(asset_id: uuid.UUID, body: CommentIn, current: FullAuth, db: DB, info: ReqInfo) -> CommentOut:
+    from app.services import comments
+
+    comment = comments.add(db, current.user, asset_id, body.body, info)
+    db.commit()
+    db.refresh(comment)
+    return CommentOut(
+        id=comment.id,
+        author=current.user.display_name,
+        mine=True,
+        body=comment.body,
+        created_at=comment.created_at,
+    )
+
+
+@router.delete("/assets/{asset_id}/comments/{comment_id}", status_code=204)
+def delete_comment(
+    asset_id: uuid.UUID, comment_id: uuid.UUID, current: FullAuth, db: DB, info: ReqInfo
+) -> None:
+    from app.services import comments
+
+    comments.remove(db, current.user, asset_id, comment_id, info)
     db.commit()
 
 
