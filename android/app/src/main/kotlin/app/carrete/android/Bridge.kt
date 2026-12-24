@@ -22,6 +22,7 @@ interface BridgeHost {
     fun setBars(dark: Boolean)
     fun update()
     fun signedOut()
+    fun reconnect()
 }
 
 /** Encender (o cambiar) la copia automática. ``null`` en su lugar es apagarla. */
@@ -150,6 +151,10 @@ class Bridge(private val context: Context, private val settings: AppSettings, pr
     /** Se ha cerrado la sesión desde la web: el móvil queda desconectado y se vuelve a la entrada. */
     @JavascriptInterface
     fun signedOut() = run { host.signedOut() }
+
+    /** La sesión web ha caducado o se ha cerrado desde otro sitio: se pide otra con la del móvil. */
+    @JavascriptInterface
+    fun reconnect() = run { host.reconnect() }
 
     companion object {
         private val ID = Regex("^[0-9a-f-]{36}$")

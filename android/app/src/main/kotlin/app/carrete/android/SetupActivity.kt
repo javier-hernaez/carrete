@@ -11,6 +11,7 @@ import android.text.InputType
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -43,15 +44,20 @@ class SetupActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad * 2, pad, pad)
         }
-        layout.addView(TextView(this).apply { setText(R.string.setup_title); textSize = 26f })
-        layout.addView(TextView(this).apply { setText(R.string.setup_intro) })
+        layout.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(pad * 3, pad * 3))
+        layout.addView(TextView(this).apply { setText(R.string.setup_title); title(28f); setPadding(0, pad / 2, 0, 0) })
+        layout.addView(TextView(this).apply { setText(R.string.setup_intro); textSize = 15f; setPadding(0, pad / 4, 0, pad / 2) })
         server = field(R.string.setup_server, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         user = field(R.string.setup_user, InputType.TYPE_CLASS_TEXT)
         password = field(R.string.setup_password, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         code = field(R.string.setup_code, InputType.TYPE_CLASS_NUMBER).apply { visibility = View.GONE }
-        message = TextView(this)
-        button = Button(this).apply { setText(R.string.setup_enter); setOnClickListener { submit() } }
-        listOf(server, user, password, code, message, button).forEach(layout::addView)
+        message = TextView(this).apply { textSize = 15f; setPadding(0, pad / 2, 0, pad / 2) }
+        button = Button(this).primary().apply { setText(R.string.setup_enter); setOnClickListener { submit() } }
+        val spaced = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        spaced.topMargin = pad / 2
+        for (field in listOf(server, user, password, code)) layout.addView(field, LinearLayout.LayoutParams(spaced))
+        layout.addView(message)
+        layout.addView(button)
         // Con el teclado abierto, en un móvil pequeño, el botón quedaba fuera de la pantalla.
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(layout) })
         user.setAutofillHints(View.AUTOFILL_HINT_USERNAME)
@@ -83,6 +89,7 @@ class SetupActivity : ComponentActivity() {
         setHint(hint)
         isSingleLine = true // antes del tipo: después, dejaba la contraseña a la vista
         inputType = type
+        boxed()
     }
 
     private fun submit() {

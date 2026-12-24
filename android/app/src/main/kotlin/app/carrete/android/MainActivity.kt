@@ -39,6 +39,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -64,8 +65,12 @@ class MainActivity : ComponentActivity(), BridgeHost {
     private val appLock = AppLock(this)
     private lateinit var lockScreen: View
     private lateinit var offlineScreen: View
-    private var locked = false
-    private var leftAt: Long? = null
+    private val lockState by viewModels<LockState>()
+    private var locked
+        get() = lockState.locked
+        set(value) {
+            lockState.locked = value
+        }
 
     /** Pantalla de destino cuando la web esté lista (de una notificación, un atajo o de antes de cerrarse). */
     private var target = "/"
@@ -157,7 +162,8 @@ class MainActivity : ComponentActivity(), BridgeHost {
         offlineScreen.visibility = View.GONE
         lockScreen.visibility = View.GONE
         hideFromRecents()
-        if (settings.appLock) lock()
+        // Recreada al pasar el móvil a oscuro o a claro: si ya estaba desbloqueada, no se vuelve a pedir.
+        if (lockState.shouldLockOnCreate(settings.appLock)) lock() else lockState.opened = true
 
         web.settings.apply {
             javaScriptEnabled = true
@@ -178,14 +184,28 @@ class MainActivity : ComponentActivity(), BridgeHost {
                 when {
                     locked -> finish()
                     fullscreen != null -> leaveFullscreen()
-                    web.canGoBack() && offlineScreen.visibility != View.VISIBLE -> web.goBack()
-                    else -> finish()
+                    offlineScreen.visibility == View.VISIBLE -> finish()
+                    else -> askWebToGoBack()
                 }
             }
         })
         connect()
         checkForUpdate()
         UploadWorker.enqueue(this) // por si quedó algo pendiente
+    }
+
+    /** Primero la web cierra lo que tenga abierto encima (un menú, la selección); si no hay nada, se vuelve. */
+    private fun askWebToGoBack() {
+        var answered = false
+        val goBack = Runnable {
+            if (answered || isDestroyed) return@Runnable
+            answered = true
+            if (web.canGoBack()) web.goBack() else finish()
+        }
+        web.evaluateJavascript("!window.dispatchEvent(new Event('carrete-atras',{cancelable:true}))") { closed ->
+            if (closed == "true") answered = true else goBack.run()
+        }
+        web.postDelayed(goBack, BACK_WAIT_MS) // con la web atascada, «atrás» tiene que seguir funcionando
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -207,14 +227,14 @@ class MainActivity : ComponentActivity(), BridgeHost {
         if (!::web.isInitialized) return
         // También al volver de dar el permiso en los ajustes del móvil.
         if (settings.backupSpace != null) lifecycleScope.launch(Dispatchers.IO) { AutoBackup(applicationContext).kick() }
-        val since = leftAt ?: return // primera vez: onCreate ya ha decidido
-        leftAt = null
+        val since = lockState.leftAt ?: return // primera vez: onCreate ya ha decidido
+        lockState.leftAt = null
         if (!locked && AppLock.shouldLockOnReturn(settings.appLock, since, SystemClock.elapsedRealtime())) lock()
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
+        if (!isChangingConfigurations) lockState.leftAt = SystemClock.elapsedRealtime()
     }
 
     override fun onDestroy() {
@@ -341,6 +361,7 @@ class MainActivity : ComponentActivity(), BridgeHost {
         appLock.authenticate { ok ->
             if (ok) {
                 locked = false
+                lockState.opened = true
                 web.visibility = View.VISIBLE
                 lockScreen.visibility = View.GONE
             }
@@ -539,6 +560,11 @@ class MainActivity : ComponentActivity(), BridgeHost {
         }
     }
 
+    override fun reconnect() {
+        target = currentPath() ?: "/"
+        connect()
+    }
+
     override fun signedOut() {
         settings.token = null
         settings.cachedSpaces = null
@@ -608,15 +634,19 @@ class MainActivity : ComponentActivity(), BridgeHost {
             setPadding(pad, pad, pad, pad)
             setBackgroundResource(R.color.background)
             isClickable = true // que los toques no lleguen a la web de debajo
-            addView(TextView(context).apply { setText(title); textSize = 22f; gravity = Gravity.CENTER })
+            addView(TextView(context).apply { setText(title); title(22f); gravity = Gravity.CENTER })
             addView(TextView(context).apply { setText(text); gravity = Gravity.CENTER; setPadding(0, pad / 2, 0, pad) })
-            addView(Button(context).apply { setText(action); setOnClickListener { onClick() } })
+            addView(
+                Button(context).primary().apply { setText(action); setOnClickListener { onClick() } },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+            )
         }
     }
 
     companion object {
         private const val TAG = "Carrete"
         const val EXTRA_PATH = "ruta"
+        private const val BACK_WAIT_MS = 500L
         private const val STATE_PATH = "ruta"
         private const val STATE_SPACE = "espacio"
         const val BACKUP_PATH = "/ajustes#copia-automatica"

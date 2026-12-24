@@ -59,7 +59,7 @@ class ShareActivity : ComponentActivity() {
         val spaces = Spinner(this)
         val albumLabel = TextView(this).apply { setText(R.string.share_album) }
         val albums = Spinner(this)
-        val upload = Button(this).apply { setText(R.string.share_upload); isEnabled = false }
+        val upload = Button(this).primary().apply { setText(R.string.share_upload); isEnabled = false }
         listOf(title, spaceLabel, spaces, albumLabel, albums, upload).forEach(layout::addView)
         setContentView(layout)
 

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Los mismos fondos que la web (design-system/tokens.css). -->
-    <color name="background_light">#F6F3EE</color>
-    <color name="background_dark">#161412</color>
+    <color name="background_light">#FFFFFF</color>
+    <color name="background_dark">#000000</color>
+    <color name="accent">#FFC21A</color>
+    <color name="dialog">#FFFFFF</color>
+    <color name="field">#FFFFFF</color>
     <color name="background">@color/background_light</color>
 </resources>
