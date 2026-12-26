@@ -18,6 +18,7 @@ from app.api.assets import PRIVATE_CACHE
 from app.api.deps import DB, FullAuth, ReqInfo, SettingsDep
 from app.api.uploads import StorageDep
 from app.db.models import Album, ShareLink
+from app.media.rotate import rotated
 from app.services import albums, shares, spaces
 from app.services.errors import Forbidden, NotFound
 
@@ -122,6 +123,7 @@ class PublicItem(BaseModel):
     day: date
     width: int | None
     height: int | None
+    rotation: int = 0
     duration_ms: int | None
     thumbhash: str | None
     video_ready: bool
@@ -178,6 +180,7 @@ def public_album(found: OpenLink, db: DB, storage: StorageDep) -> PublicAlbum:
                 day=a.taken_at_local.date(),
                 width=a.width,
                 height=a.height,
+                rotation=a.rotation,
                 duration_ms=a.duration_ms,
                 thumbhash=a.thumbhash,
                 video_ready=a.kind == "video" and shares.public_video(storage, a, b).is_file(),
@@ -191,8 +194,8 @@ def public_album(found: OpenLink, db: DB, storage: StorageDep) -> PublicAlbum:
 def public_image(
     found: OpenLink, asset_id: uuid.UUID, size: Literal["thumb", "preview"], db: DB, storage: StorageDep
 ) -> FileResponse:
-    _, blob = shares.item(db, found[1], asset_id)
-    path = storage.derivative_dir(blob.sha256) / f"{size}.webp"
+    asset, blob = shares.item(db, found[1], asset_id)
+    path = rotated(storage.derivative_dir(blob.sha256) / f"{size}.webp", asset.rotation)
     if not path.is_file():
         raise NotFound("Aún se está procesando", code="not_ready")
     return FileResponse(path, media_type="image/webp", headers={"Cache-Control": PRIVATE_CACHE})

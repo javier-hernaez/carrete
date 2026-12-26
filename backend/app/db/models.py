@@ -349,6 +349,8 @@ class Asset(TimestampMixin, Base):
     height: Mapped[int | None] = mapped_column(BigInteger)
     duration_ms: Mapped[int | None] = mapped_column(BigInteger)
     orientation: Mapped[int | None] = mapped_column(SmallInteger)
+    # Lo que se ha girado a mano. ``width``, ``height`` y ``thumbhash`` ya lo tienen en cuenta.
+    rotation: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     lat: Mapped[float | None] = mapped_column(Double)
     lon: Mapped[float | None] = mapped_column(Double)
     place_id: Mapped[int | None] = mapped_column(BigInteger)
@@ -374,6 +376,7 @@ class Asset(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("space_id", "blob_id"),
         CheckConstraint("kind IN ('photo', 'video')", name="kind_valid"),
+        CheckConstraint("rotation IN (0, 90, 180, 270)", name="rotation_valid"),
         CheckConstraint("review_state IN ('pending', 'kept', 'discarded')", name="review_state_valid"),
         CheckConstraint("processing_state IN ('pending', 'ready', 'failed')", name="processing_state_valid"),
         CheckConstraint("source IN ('camera', 'whatsapp', 'screenshot', 'other')", name="source_valid"),
