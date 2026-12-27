@@ -25,7 +25,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import DB, FullAuth, SettingsDep
+from app.api.deps import DB, FullAuth, SettingsDep, TurnDep
 from app.config import Settings
 from app.db.models import Upload, User
 from app.media import sniff
@@ -194,6 +194,7 @@ async def upload_chunk(
     request: Request,
     current: FullAuth,
     db: DB,
+    turn: TurnDep,
     settings: SettingsDep,
     storage: StorageDep,
     upload_offset: Annotated[int, Header(ge=0)],
@@ -226,6 +227,10 @@ async def upload_chunk(
     if storage.free_bytes() < settings.min_free_bytes:
         raise InsufficientStorage(DISK_FULL)
 
+    # El trozo llega a la velocidad del móvil: entretanto, la conexión y el turno son para los demás.
+    await run_in_threadpool(db.commit)
+    turn.leave()
+
     path = storage.upload_path(upload.id)
     digest = hashlib.sha256()
     received = 0
@@ -247,6 +252,7 @@ async def upload_chunk(
             f.truncate(upload.offset)
             raise ChecksumMismatch("El trozo llegó dañado; se repetirá")
 
+    await turn.take()
     upload.offset += received
     headers = {**TUS_HEADERS, "Upload-Offset": str(upload.offset)}
     if upload.offset < upload.declared_size:

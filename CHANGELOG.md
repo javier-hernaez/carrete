@@ -18,6 +18,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - `worker` y `backup` ya no reciben la clave maestra ni llegan por la red al propio equipo, y `app` se queda sin
   salida a internet. Todos, con límite de procesos y de registros. Al actualizar, `docker compose up -d` vuelve
   a crear las redes.
+- Muchas peticiones a la vez ya no paran la web. Bastaban unas sesenta, incluso sin haber entrado: se esperaban
+  unas a otras y no contestaba nadie durante medio minuto o más. Ahora hacen cola y salen todas en un momento.
+  Quien sube o descarga con mala cobertura tampoco ocupa entretanto la base de datos.
 - En el CSV de las exportaciones, un nombre que empiece por «=» es texto y no una fórmula.
 - Un dato que la base no puede guardar se rechaza como no válido, no con un error del servidor.
 
