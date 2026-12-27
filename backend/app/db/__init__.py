@@ -11,12 +11,18 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 
+POOL_SIZE = 5
+MAX_OVERFLOW = 5
+# Peticiones de la web que usan la base a la vez (ver app.api.turns). Menos que conexiones: la que tiene turno
+# nunca espera por una, y quedan dos para /readyz y /metrics, que van sin turno.
+MAX_REQUESTS = POOL_SIZE + MAX_OVERFLOW - 2
 
-def build_engine(database_url: str, *, pool_size: int = 5) -> Engine:
+
+def build_engine(database_url: str) -> Engine:
     return create_engine(
         database_url,
-        pool_size=pool_size,
-        max_overflow=5,
+        pool_size=POOL_SIZE,
+        max_overflow=MAX_OVERFLOW,
         pool_pre_ping=True,
         pool_recycle=1800,
         connect_args={"connect_timeout": 5, "application_name": "carrete"},
