@@ -16,7 +16,8 @@ son de prioridad media o baja y están anotados abajo.
 | V3 Sesiones | Identificador aleatorio, hash en servidor, cookie `__Host-` `HttpOnly` `Secure` `SameSite`, caducidad, revocación, reautenticación | ✅ | `services/auth.py`, `test_session_cookie_attributes` |
 | V4 Control de acceso | Denegación por defecto, en servidor, 404 a lo ajeno, matriz de roles | ✅ | `services/spaces.py`, `test_spaces_are_isolated`, `test_role_matrix` |
 | V4.1 Acceso sin sesión | Solo los álbumes con enlace público en vigor, por rutas aparte y con la comprobación en cada fichero | ✅ | `services/shares.py`, `test_shares.py` |
-| V4.2.2 CSRF | Origin estricto + cabecera propia | ✅ | `security/csrf.py`, `test_csrf_protection` |
+| V3.5 Tokens firmados | Pases de Timón: firma, algoritmo fijo, destino, caducidad de un minuto y un solo uso | ✅ | `security/timon.py`, `test_timon.py` |
+| V4.2.2 CSRF | Origin estricto + cabecera propia; dos excepciones justificadas en el código | ✅ | `security/csrf.py`, `test_csrf_protection`, `test_other_routes_still_refuse_foreign_forms` |
 | V5 Validación y codificación | Pydantic, consultas parametrizadas, React escapa, nombres de fichero nunca como rutas | ✅ | `api/*`, `storage/naming.py` |
 | V6 Criptografía | AES-256-GCM, HKDF por propósito, CSPRNG | ✅ | `security/crypto.py` |
 | V7 Errores y registros | Sin datos sensibles en registros; auditoría de solo inserción; errores sin detalles internos | ✅ | `observability.py`, `test_audit_log_is_append_only`, `test_unhandled_errors_do_not_leak` |

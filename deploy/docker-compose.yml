@@ -71,7 +71,11 @@ services:
     depends_on: { db: { condition: service_healthy } }
     # Mismo usuario que el dueño de las carpetas de datos en el equipo (javier = 1000).
     user: "${CARRETE_UID:-1000}:${CARRETE_GID:-1000}"
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Solo aquí: worker y backup no abren sesiones.
+      CARRETE_TIMON_SECRET: ${CARRETE_TIMON_SECRET:-}
+      CARRETE_TIMON_USER: ${CARRETE_TIMON_USER:-}
     volumes:
       - ${CARRETE_ROOT:?Define CARRETE_ROOT en .env}/datos:/data
     # Solo en 127.0.0.1: desde fuera se entra únicamente por el túnel de Cloudflare.

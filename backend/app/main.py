@@ -40,6 +40,7 @@ from app.db import get_engine
 from app.metrics import HttpMetrics
 from app.security.csrf import CSRFMiddleware
 from app.security.headers import RequestContextMiddleware, SecurityHeadersMiddleware
+from app.security.timon import PassChecker
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +84,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     configured = settings.setup_token.get_secret_value() if settings.setup_token else None
     app.state.setup_token = configured or secrets.token_hex(12)
     app.state.setup_token_generated = configured is None
+    app.state.timon = (
+        PassChecker(settings.timon_secret.get_secret_value(), settings.public_origin)
+        if settings.timon_secret
+        else None
+    )
 
     install_error_handlers(app)
     app.include_router(health.router)

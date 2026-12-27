@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     log_format: Literal["json", "text"] = "json"
     # Sin definir, /metrics no existe. Con valor, se pide con «Authorization: Bearer <token>».
     metrics_token: SecretStr | None = None
+    # Entrar desde Timón con un pase firmado (ADR 0012): el secreto que comparten y la cuenta que abre.
+    # Sin secreto, esa vía no existe.
+    timon_secret: SecretStr | None = None
+    timon_user: str | None = None
 
     worker_poll_seconds: float = Field(default=2.0, gt=0)
 
@@ -110,6 +114,15 @@ class Settings(BaseSettings):
             raise ValueError("debe tener al menos 32 caracteres (genérala con: openssl rand -hex 32)")
         return value
 
+    @field_validator("timon_secret")
+    @classmethod
+    def _check_timon_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or value.get_secret_value() == "":
+            return None
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("debe tener al menos 32 caracteres (lo crea Timón: python3 -m timon pase)")
+        return value
+
     @field_validator("public_url", "map_style_url")
     @classmethod
     def _check_url(cls, value: str | None) -> str | None:
@@ -145,6 +158,8 @@ class Settings(BaseSettings):
             and parts.hostname not in _LOCAL_HOSTS
         ):
             raise ValueError("CARRETE_PUBLIC_URL debe usar https:// salvo que apunte a este mismo equipo")
+        if self.timon_secret and not self.timon_user:
+            raise ValueError("CARRETE_TIMON_USER: falta decir qué cuenta se abre desde Timón")
         return self
 
     # --- Valores derivados -------------------------------------------------------------------------

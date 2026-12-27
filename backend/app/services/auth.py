@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.models import AuthSession, RecoveryCode, User
-from app.security import crypto, passwords, ratelimit, totp
+from app.security import crypto, passwords, ratelimit, timon, totp
 from app.services import audit
 from app.services.audit import RequestInfo
 from app.services.errors import Invalid, RateLimited, ReauthRequired, Unauthorized
@@ -224,10 +224,27 @@ def login(
     return issued
 
 
-def _logged_in(db: Session, user: User, request: RequestInfo) -> None:
+def _logged_in(
+    db: Session, user: User, request: RequestInfo, *, detail: dict[str, str] | None = None
+) -> None:
     user.last_login_at = now()
     ratelimit.clear(db, username=user.username)
-    audit.record(db, "auth.login", actor_id=user.id, request=request)
+    audit.record(db, "auth.login", actor_id=user.id, request=request, detail=detail)
+
+
+def login_from_timon(
+    db: Session, settings: Settings, passes: timon.PassChecker, token: str, request: RequestInfo
+) -> IssuedSession:
+    """Abre sesión a quien trae un pase bueno. Vale por la contraseña y el segundo factor, pero no por
+    haberlos escrito hace un momento: las acciones sensibles los siguen pidiendo."""
+    passes.redeem(token)
+    user = db.scalar(select(User).where(User.username == normalize_username(settings.timon_user or "")))
+    if user is None or not user.is_active:
+        raise timon.InvalidPass("user")
+    issued = issue_session(db, user, stage="full", request=request)
+    issued.session.reauth_at = now() - REAUTH_WINDOW
+    _logged_in(db, user, request, detail={"via": "timon"})
+    return issued
 
 
 def verify_second_factor(

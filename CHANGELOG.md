@@ -10,6 +10,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
   ve girada en todas partes, también en los enlaces públicos y al compartirla con otra app. El original no se
   toca: al descargarlo o exportarlo sale como se subió. Los vídeos no se giran.
 
+### Añadido — Abrir desde Timón
+
+- Timón, el panel del mini PC, abre Carrete con la sesión ya iniciada: le entrega un pase firmado que vale un
+  minuto y una sola vez. Lo sensible sigue pidiendo la contraseña y el código. Apagado mientras no se ponga
+  `CARRETE_TIMON_SECRET`. Ver el [ADR 0012](docs/adr/0012-entrada-desde-timon.md).
+
 ### Añadido — App Android
 
 - Copia automática: las fotos y vídeos nuevos de las carpetas que elijas se suben solos, también con la app

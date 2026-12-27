@@ -221,6 +221,20 @@ HTTPS, o `localhost`): una llave creada en `http://127.0.0.1:8010` no vale en la
 entrando por ella. Si cambia la dirección, las llaves anteriores dejan de valer: hay que entrar con
 contraseña y volver a crearlas. La contraseña y la 2FA siguen valiendo; quitar una llave pide volver a identificarse.
 
+## Abrir Carrete desde Timón
+
+Timón, el panel del mini PC, puede abrir Carrete con la sesión ya iniciada ([ADR 0012](adr/0012-entrada-desde-timon.md)).
+En su carpeta, crea el secreto que comparten y déjalo en `.env`:
+
+```sh
+python3 -m timon pase carrete --en ~/work/Carrete/deploy/.env --variable CARRETE_TIMON_SECRET
+```
+
+Añade ahí `CARRETE_TIMON_USER=` con tu nombre de usuario y haz `docker compose up -d`. En `timon.toml`, la app
+`carrete` lleva `pase = "/api/v1/auth/timon"`. Para quitarlo, deja el secreto vacío.
+
+El pase vale por la contraseña y el código del móvil, así que la contraseña de Timón tiene que ser igual de buena.
+
 ## Exponer a internet
 
 Solo con la revisión ASVS sin hallazgos altos y con confirmación expresa. Carrete sale por un túnel de
