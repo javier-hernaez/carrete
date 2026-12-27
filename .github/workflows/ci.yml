@@ -4,7 +4,7 @@ name: CI
 # (incluido el análisis de la imagen), se publica ghcr.io/<repositorio>:latest y :<sha>.
 # Watchtower, en el mini PC, despliega «latest» en menos de un minuto.
 # Las acciones van fijadas por SHA, con su versión al lado: una etiqueta se puede mover, un commit no.
-# Dependabot las mantiene al día.
+# Dependabot las mantiene al día. Las imágenes de las herramientas, por su huella, por lo mismo.
 
 on:
   push:
@@ -85,11 +85,11 @@ jobs:
           fetch-depth: 0
       - name: gitleaks
         run: >
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854
           git /repo --redact --no-banner --exit-code 1
       - name: Semgrep (OWASP, Python, React)
         run: >
-          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.140.0
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.140.0@sha256:4372a1de903521f9f10f877b6caf15d150d17e1ca592582682c8d02b77cbd4f6
           semgrep scan --error --metrics=off --exclude=web/src/api/schema.d.ts
           --config p/owasp-top-ten --config p/python --config p/react --config p/dockerfile
 
@@ -172,7 +172,8 @@ jobs:
 
       - name: Trivy (falla con vulnerabilidades críticas o altas que tengan parche)
         run: >
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
           image --quiet --timeout 15m --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --format table
           carrete:candidata
 
