@@ -5,6 +5,7 @@ import { api, type AssetItem } from "../../api/client";
 import type { useRandomPick } from "./random";
 import { dayKey, formatDay, placeLabel } from "./format";
 import styles from "./photos.module.css";
+import { previewUrl } from "./source";
 
 const HIDDEN_KEY = "carrete:recuerdo-oculto";
 
@@ -63,7 +64,7 @@ export function RandomPick({
         onClick={() => onOpen(asset)}
         aria-label="Abrir el recuerdo"
       >
-        <img key={asset.id} src={`/api/v1/assets/${asset.id}/preview`} alt="" draggable={false} />
+        <img key={asset.id} src={previewUrl(asset)} alt="" draggable={false} />
       </button>
       <div className={styles.memoryText}>
         <span className={styles.memoryKicker}>Un recuerdo</span>

@@ -4,6 +4,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — Girar
+
+- «Girar» en el visor («Más», o la tecla R) y en la selección: un cuarto de vuelta cada vez, con «Deshacer». Se
+  ve girada en todas partes, también en los enlaces públicos y al compartirla con otra app. El original no se
+  toca: al descargarlo o exportarlo sale como se subió. Los vídeos no se giran.
+
 ### Añadido — App Android
 
 - Copia automática: las fotos y vídeos nuevos de las carpetas que elijas se suben solos, también con la app

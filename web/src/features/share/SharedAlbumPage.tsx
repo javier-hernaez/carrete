@@ -13,7 +13,7 @@ import { thumbHashToPlaceholder } from "../../media/thumbhash";
 import { AuthLayout } from "../auth/AuthLayout";
 import auth from "../auth/auth.module.css";
 import { formatDay, formatDuration } from "../photos/format";
-import type { MediaSource } from "../photos/source";
+import { turned, type MediaSource } from "../photos/source";
 import { Viewer } from "../photos/Viewer";
 import styles from "./share.module.css";
 
@@ -82,6 +82,7 @@ function toAsset(item: PublicItem): AssetItem {
     date_doubtful: false,
     width: item.width,
     height: item.height,
+    rotation: item.rotation,
     duration_ms: item.duration_ms,
     thumbhash: item.thumbhash,
     review_state: "kept",
@@ -103,7 +104,7 @@ function SharedAlbum({ token, album }: { token: string; album: PublicAlbum }) {
   );
   const source = useMemo<MediaSource>(
     () => ({
-      preview: (id) => `${base}/items/${id}/preview`,
+      preview: (item) => turned(`${base}/items/${item.id}/preview`, item),
       video: (id) => `${base}/video/${id}`,
       original: album.allow_download ? (id) => `${base}/original/${id}` : null,
       videoReady: (id) => ready.has(id),
@@ -155,7 +156,12 @@ function SharedAlbum({ token, album }: { token: string; album: PublicAlbum }) {
                   onClick={() => open(i)}
                   aria-label={`${item.kind === "video" ? "Vídeo" : "Foto"} del ${formatDay(item.taken_at.slice(0, 10))}`}
                 >
-                  <img src={`${base}/items/${item.id}/thumb`} alt="" loading="lazy" decoding="async" />
+                  <img
+                    src={turned(`${base}/items/${item.id}/thumb`, item)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
                   {item.kind === "video" && (
                     <span className={styles.badge}>▶ {formatDuration(item.duration_ms)}</span>
                   )}

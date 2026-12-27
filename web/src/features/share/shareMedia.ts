@@ -17,7 +17,7 @@ export function canShareMedia(): boolean {
  * Manda fotos a otra app como JPEG de hasta 2048 px, hechos desde la vista previa: sin la ubicación ni los
  * demás datos que lleva dentro el original.
  */
-export async function shareMedia(items: Pick<AssetItem, "id" | "kind" | "processing_state">[]) {
+export async function shareMedia(items: Pick<AssetItem, "id" | "kind" | "rotation" | "processing_state">[]) {
   const ready = items.filter((i) => i.processing_state === "ready");
   if (ready.length === 0) {
     showToast("Todavía se está preparando. Prueba en un momento.");
@@ -57,9 +57,9 @@ async function send(files: File[]) {
   }
 }
 
-async function fileOf(item: Pick<AssetItem, "id" | "kind">, number: number): Promise<File> {
+async function fileOf(item: Pick<AssetItem, "id" | "kind" | "rotation">, number: number): Promise<File> {
   const video = item.kind === "video";
-  const response = await fetch(video ? privateSource.video(item.id) : privateSource.preview(item.id));
+  const response = await fetch(video ? privateSource.video(item.id) : privateSource.preview(item));
   if (!response.ok) throw new Error(`Error ${response.status}`);
   const blob = await response.blob();
   if (video) return new File([blob], `carrete-${number}.mp4`, { type: "video/mp4" });

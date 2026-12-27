@@ -21,6 +21,7 @@ const GROUPS: { title: string; keys: [string, string][] }[] = [
       ["X", "No vale"],
       ["E", "Etiquetas"],
       ["A", "Añadir a un álbum"],
+      ["R", "Girar"],
       ["I", "Información y comentarios"],
       ["D", "Descargar el original"],
       ["Supr", "Eliminar"],

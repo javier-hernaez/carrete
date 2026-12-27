@@ -25,6 +25,7 @@ export function makeAsset(n: number, overrides: Partial<AssetItem> = {}): AssetI
     date_doubtful: false,
     width: 640,
     height: 480,
+    rotation: 0,
     duration_ms: null,
     thumbhash: HASH,
     review_state: "pending",

@@ -103,6 +103,11 @@ export function SelectionBar({
               <MenuItem icon="export" onClick={run(() => done(downloadSelection(spaceId, ids)))}>
                 Descargar
               </MenuItem>
+              {items.some((i) => i.kind === "photo" && ids.includes(i.id)) && (
+                <MenuItem icon="rotate" onClick={run(() => done(actions.rotate(ids)))}>
+                  Girar
+                </MenuItem>
+              )}
               <MenuItem icon="calendar" onClick={() => setDialog("date")}>
                 Cambiar la fecha
               </MenuItem>
