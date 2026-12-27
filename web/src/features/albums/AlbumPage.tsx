@@ -36,6 +36,7 @@ import { readFilters, tagCount, toApiParams, withTags } from "../photos/filters"
 import { Grid } from "../photos/Grid";
 import { GridSizeControl } from "../photos/GridSizeControl";
 import { thumbHashToPlaceholder } from "../../media/thumbhash";
+import { thumbUrl } from "../photos/source";
 import { Viewer } from "../photos/Viewer";
 import { ViewerActions } from "../photos/ViewerActions";
 import { SelectionBar } from "../selection/SelectionBar";
@@ -457,9 +458,7 @@ function SortableThumb({ asset, onOpen }: { asset: AssetItem; onOpen: () => void
       aria-roledescription="foto ordenable"
       aria-label={`Foto del ${asset.taken_at.slice(0, 10)}`}
     >
-      {asset.processing_state === "ready" && (
-        <img src={`/api/v1/assets/${asset.id}/thumb`} alt="" draggable={false} />
-      )}
+      {asset.processing_state === "ready" && <img src={thumbUrl(asset)} alt="" draggable={false} />}
       <button type="button" className={styles.openButton} onClick={onOpen} aria-label="Abrir">
         ⤢
       </button>

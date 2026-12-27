@@ -1888,6 +1888,11 @@ export interface components {
              * @enum {string}
              */
             review_state: "pending" | "kept" | "discarded";
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
             /** Sha256 */
             sha256: string;
             /** Size Bytes */
@@ -1968,6 +1973,11 @@ export interface components {
              */
             review_state: "pending" | "kept" | "discarded";
             /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
              * Source
              * @enum {string}
              */
@@ -2042,9 +2052,11 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "trash" | "restore" | "review" | "favorite" | "add_album" | "remove_album" | "add_tag" | "remove_tag" | "set_date" | "shift_date" | "revert" | "set_location";
+            action: "trash" | "restore" | "review" | "favorite" | "add_album" | "remove_album" | "add_tag" | "remove_tag" | "set_date" | "shift_date" | "revert" | "set_location" | "rotate";
             /** Album Id */
             album_id?: string | null;
+            /** Degrees */
+            degrees?: (90 | 180 | 270) | null;
             /** Ids */
             ids: string[];
             /** Lat */
@@ -2243,6 +2255,11 @@ export interface components {
              * @enum {string}
              */
             review_state: "pending" | "kept" | "discarded";
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
             /** Size Bytes */
             size_bytes: number;
             /**
@@ -2718,6 +2735,11 @@ export interface components {
              * @enum {string}
              */
             kind: "photo" | "video";
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
             /** Thumbhash */
             thumbhash: string | null;
             /** Video Ready */

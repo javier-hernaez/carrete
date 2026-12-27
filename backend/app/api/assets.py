@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.api.deps import DB, FullAuth, ReqInfo
 from app.api.uploads import StorageDep
 from app.db.models import Asset, AssetContribution, Blob, User
+from app.media.rotate import rotated
 from app.services import assets as service
 from app.services import audit, spaces
 from app.services.errors import NotFound
@@ -77,6 +78,7 @@ class AssetOut(BaseModel):
     date_doubtful: bool
     width: int | None
     height: int | None
+    rotation: int = 0
     duration_ms: int | None
     thumbhash: str | None
     review_state: Review
@@ -97,6 +99,7 @@ def asset_out(a: object, tag_ids: list[uuid.UUID] | None = None, comments: int =
         date_doubtful=a.taken_at_source in service.DOUBTFUL_SOURCES,
         width=a.width,
         height=a.height,
+        rotation=a.rotation,
         duration_ms=a.duration_ms,
         thumbhash=a.thumbhash,
         review_state=a.review_state,  # type: ignore[arg-type]
@@ -381,8 +384,8 @@ PRIVATE_CACHE = "private, max-age=86400"
 def _derivative(
     db: DB, current: FullAuth, storage: StorageDep, asset_id: uuid.UUID, name: str
 ) -> tuple[Path, Blob]:
-    _, blob, _ = service.access_asset(db, current.user, asset_id)
-    path = storage.derivative_dir(blob.sha256) / name
+    asset, blob, _ = service.access_asset(db, current.user, asset_id)
+    path = rotated(storage.derivative_dir(blob.sha256) / name, asset.rotation)
     if not path.is_file():
         raise NotFound("Aún se está procesando", code="not_ready")
     return path, blob
@@ -451,6 +454,7 @@ BatchAction = Literal[
     "shift_date",
     "revert",
     "set_location",
+    "rotate",
 ]
 
 
@@ -466,6 +470,7 @@ class BatchIn(BaseModel):
     minutes: int | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
+    degrees: Literal[90, 180, 270] | None = None
     snapshot: dict[str, dict[str, object]] | None = None
 
 
@@ -478,11 +483,15 @@ class BatchOut(CountOut):
 
 
 @router.post("/spaces/{space_id}/assets/batch", response_model=BatchOut)
-def batch(space_id: uuid.UUID, body: BatchIn, current: FullAuth, db: DB, info: ReqInfo) -> BatchOut:
+def batch(
+    space_id: uuid.UUID, body: BatchIn, current: FullAuth, db: DB, info: ReqInfo, storage: StorageDep
+) -> BatchOut:
     from app.services import batch as batch_service
 
     params = body.model_dump(exclude={"ids", "action"}, exclude_unset=True, mode="json")
-    count, undo = batch_service.apply(db, current.user, space_id, body.ids, body.action, params, info)
+    count, undo = batch_service.apply(
+        db, current.user, space_id, body.ids, body.action, params, info, storage
+    )
     db.commit()
     # Qué se pidió y cuántos cambiaron: sin esto no se distingue «no llegó» de «no cambió nada».
     log.info("Acción en lote", extra={"action": body.action, "requested": len(body.ids), "changed": count})

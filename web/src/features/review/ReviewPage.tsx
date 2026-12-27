@@ -11,6 +11,7 @@ import { Icon } from "../../design-system/components/Icon";
 import { t } from "../../i18n";
 import { readFilters, toApiParams } from "../photos/filters";
 import { formatDateTime, formatDuration, SOURCE_LABEL } from "../photos/format";
+import { previewUrl } from "../photos/source";
 import { AlbumPicker } from "../selection/AlbumPicker";
 import { rememberAlbum, useAlbums } from "../selection/albums";
 import { TagPicker } from "../tags/TagPicker";
@@ -103,7 +104,7 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
   useEffect(() => {
     for (let d = 1; d <= 3; d++) {
       const next = items[index + d];
-      if (next?.processing_state === "ready") new Image().src = `/api/v1/assets/${next.id}/preview`;
+      if (next?.processing_state === "ready") new Image().src = previewUrl(next);
     }
   }, [index, items]);
 
@@ -288,13 +289,7 @@ function Review({ spaceId, onMode }: { spaceId: string; onMode: (mode: ReviewMod
             preload="metadata"
           />
         ) : asset.processing_state === "ready" ? (
-          <img
-            key={asset.id}
-            className={styles.media}
-            src={`/api/v1/assets/${asset.id}/preview`}
-            alt=""
-            draggable={false}
-          />
+          <img key={asset.id} className={styles.media} src={previewUrl(asset)} alt="" draggable={false} />
         ) : (
           <p className={styles.processing}>Procesando…</p>
         )}

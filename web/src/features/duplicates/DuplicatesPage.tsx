@@ -10,6 +10,7 @@ import { Dialog } from "../../design-system/components/Dialog";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { cx } from "../../design-system/cx";
 import { formatBytes, formatDateTime, SOURCE_LABEL } from "../photos/format";
+import { previewUrl } from "../photos/source";
 import { showToast } from "../toast/toast";
 import styles from "./duplicates.module.css";
 
@@ -154,9 +155,7 @@ function Group({
               onClick={() => toggle(m.id)}
               disabled={!editor}
             >
-              {m.processing_state === "ready" && (
-                <img src={`/api/v1/assets/${m.id}/preview`} alt="" loading="lazy" />
-              )}
+              {m.processing_state === "ready" && <img src={previewUrl(m)} alt="" loading="lazy" />}
               {m.best && <span className={styles.best}>Mejor</span>}{" "}
               <span className={styles.mark}>{keep.has(m.id) ? "Se queda" : "Papelera"}</span>
               <span className="visually-hidden">: {m.original_filename}</span>

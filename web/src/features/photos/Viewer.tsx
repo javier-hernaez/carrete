@@ -155,7 +155,7 @@ export function Viewer({
   useEffect(() => {
     for (const d of [1, -1, 2]) {
       const n = items[index + d];
-      if (n && n.processing_state === "ready") new Image().src = source.preview(n.id);
+      if (n && n.processing_state === "ready") new Image().src = source.preview(n);
     }
   }, [index, items, source]);
 
@@ -349,7 +349,7 @@ export function Viewer({
             key={asset.id}
             className={styles.media}
             src={source.video(asset.id)}
-            poster={asset.processing_state === "ready" ? source.preview(asset.id) : undefined}
+            poster={asset.processing_state === "ready" ? source.preview(asset) : undefined}
             autoPlay={playing}
             onEnded={() => {
               if (playing) advance();
@@ -365,7 +365,7 @@ export function Viewer({
           <img
             key={asset.id}
             className={styles.media}
-            src={source.preview(asset.id)}
+            src={source.preview(asset)}
             alt=""
             draggable={false}
             style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}

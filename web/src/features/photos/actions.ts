@@ -164,6 +164,19 @@ export function useAssetActions(spaceId: string) {
           { minutes },
           plural("Fecha movida", (n) => `Fecha movida en ${n}`),
         ),
+      /** Un cuarto de vuelta a la derecha. Solo cambia cómo se ve; el original no se toca. */
+      rotate: async (ids: string[]) => {
+        const result = await run(
+          ids,
+          "rotate",
+          { degrees: 90 },
+          plural("Girada", (n) => `${n} giradas`),
+          { zero: "Los vídeos no se pueden girar" },
+        );
+        // La portada de un álbum se pide sin el giro en la dirección: se renueva la copia del navegador.
+        for (const id of ids) void fetch(`/api/v1/assets/${id}/thumb`, { cache: "reload" }).catch(() => null);
+        return result;
+      },
       setLocation: (ids: string[], coords: { lat: number; lon: number } | null) =>
         run(
           ids,

@@ -66,7 +66,7 @@ def test_guest_sees_only_the_album(
     assert [i["id"] for i in body["items"]] == [foto]
     # Ni nombre de fichero, ni lugar, ni personas, ni espacio
     assert set(body["items"][0]) == {
-        "id", "kind", "day", "width", "height", "duration_ms", "thumbhash", "video_ready",
+        "id", "kind", "day", "width", "height", "rotation", "duration_ms", "thumbhash", "video_ready",
     }  # fmt: skip
     for secret in ("secreta", "36.5", "Javier", "Pareja", space):
         assert secret not in page.text
