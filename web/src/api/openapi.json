@@ -3951,7 +3951,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 100,
+                  "format": "uuid",
                   "type": "string"
                 },
                 {

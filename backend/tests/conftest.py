@@ -78,12 +78,13 @@ def sessions(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
-def make_client(settings: Settings, engine: Engine | object) -> TestClient:
+def make_client(settings: Settings, engine: Engine | object, *, ip: str = "testclient") -> TestClient:
     """Cliente que se comporta como la web: origen público por HTTPS y cabecera anti-CSRF."""
     return TestClient(
         create_app(settings, engine),  # type: ignore[arg-type]
         base_url=settings.public_url,
         headers={"Origin": settings.public_origin, "X-Carrete-Request": "1"},
+        client=(ip, 50000),
     )
 
 

@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.observability import request_id_var
@@ -74,6 +75,12 @@ async def _service_exception(_: Request, exc: Exception) -> JSONResponse:
     return problem(exc.status, exc.message, extra={"code": exc.code, **exc.extra}, headers=headers)
 
 
+async def _data_error(_: Request, exc: Exception) -> JSONResponse:
+    """Lo que PostgreSQL no puede guardar (un carácter nulo, un número enorme) es culpa de quien lo manda."""
+    log.warning("La base de datos no admite un dato", exc_info=exc)
+    return problem(422, "Los datos enviados no son válidos")
+
+
 async def _unhandled_exception(_: Request, exc: Exception) -> JSONResponse:
     log.exception("Error no controlado", exc_info=exc)
     return problem(500, "Algo ha fallado en el servidor. Se ha registrado el error.")
@@ -83,4 +90,5 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ServiceError, _service_exception)
     app.add_exception_handler(StarletteHTTPException, _http_exception)
     app.add_exception_handler(RequestValidationError, _validation_exception)
+    app.add_exception_handler(DataError, _data_error)
     app.add_exception_handler(Exception, _unhandled_exception)

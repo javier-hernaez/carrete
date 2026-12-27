@@ -26,7 +26,7 @@ from app.jobs import queue
 from app.security import crypto, passwords, ratelimit
 from app.services import albums, audit, spaces
 from app.services.audit import RequestInfo
-from app.services.errors import Forbidden, Invalid, NotFound, RateLimited, Unauthorized
+from app.services.errors import Forbidden, Invalid, NotFound, Unauthorized
 from app.storage.files import Storage
 
 MIN_PASSWORD = 6
@@ -172,7 +172,7 @@ def cookie_name(link: ShareLink) -> str:
 
 
 def _signature(settings: Settings, link: ShareLink, expires: int) -> str:
-    key = crypto.derive_key(settings.secret_key.get_secret_value(), "share-unlock")
+    key = crypto.derive_key(settings.master_key, "share-unlock")
     message = f"{link.id}|{link.password_hash}|{expires}"
     return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
 
@@ -196,20 +196,16 @@ def require_unlocked(settings: Settings, link: ShareLink, cookie: str | None) ->
     raise Unauthorized("Este álbum tiene contraseña", code="share_password_required")
 
 
+@ratelimit.turn()
 def check_password(db: Session, link: ShareLink, password: str, request: RequestInfo) -> None:
     """Comprueba la contraseña con el mismo límite de intentos que el acceso normal."""
-    key = f"enlace:{link.id}"
-    try:
-        ratelimit.check(db, username=key, ip=request.ip)
-    except ratelimit.TooManyAttempts as exc:
-        raise RateLimited(
-            f"Demasiados intentos. Espera {exc.retry_after} segundos.", retry_after=exc.retry_after
-        ) from exc
+    keys = ratelimit.keys(request.ip, f"share:{link.id}")
+    ratelimit.check(db, *keys)
     if not passwords.verify_password(link.password_hash, password.strip()):
-        ratelimit.record_failure(db, username=key, ip=request.ip)
+        ratelimit.record(db, *keys)
         db.commit()
         raise Unauthorized("Esa no es la contraseña", code="invalid_credentials")
-    ratelimit.clear(db, username=key)
+    ratelimit.clear(db, f"share:{link.id}")
 
 
 def _visible(album: Album) -> Select[Asset, Blob]:

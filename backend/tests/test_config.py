@@ -51,6 +51,7 @@ def test_trusted_proxies_are_comma_separated(monkeypatch: pytest.MonkeyPatch) ->
         ({"database_url": "mysql://u@h/d"}, "CARRETE_DATABASE_URL", "PostgreSQL"),
         ({"public_url": "equipo:10000"}, "CARRETE_PUBLIC_URL", "http"),
         ({"trusted_proxies": "no-es-una-ip"}, "CARRETE_TRUSTED_PROXIES", "no es una IP"),
+        ({"timon_secret": "corto", "timon_user": "javier"}, "CARRETE_TIMON_SECRET", "32 caracteres"),
     ],
 )
 def test_invalid_values_name_the_variable(
@@ -70,7 +71,6 @@ def test_missing_values_are_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     lines = describe_errors(info.value)
     assert {line.split(":")[0] for line in lines} == {
         "CARRETE_DATABASE_URL",
-        "CARRETE_SECRET_KEY",
         "CARRETE_PUBLIC_URL",
     }
     assert all("falta" in line for line in lines)
@@ -81,6 +81,13 @@ def test_production_requires_https_except_locally(monkeypatch: pytest.MonkeyPatc
         build(monkeypatch, public_url="http://equipo.tailnet.ts.net:10000")
     assert build(monkeypatch, public_url="http://127.0.0.1:8010").is_https is False
     assert build(monkeypatch, environment="development", public_url="http://dev.lan:8010")
+
+
+def test_timon_secret_needs_an_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert build(monkeypatch, timon_secret="").timon_secret is None
+    with pytest.raises(ValidationError, match="CARRETE_TIMON_USER"):
+        build(monkeypatch, timon_secret="s" * 32)
+    assert build(monkeypatch, timon_secret="s" * 32, timon_user="javier").timon_secret
 
 
 def test_public_url_without_path(monkeypatch: pytest.MonkeyPatch) -> None:

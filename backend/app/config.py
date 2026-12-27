@@ -32,6 +32,8 @@ DEFAULT_TRUSTED_PROXIES = "127.0.0.1/32,::1/128,172.16.0.0/12"
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
+MISSING = "falta; defínela en .env (ver deploy/.env.example)"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CARRETE_", extra="ignore", frozen=True)
@@ -39,7 +41,8 @@ class Settings(BaseSettings):
     environment: Literal["production", "development", "test"] = "production"
 
     database_url: str = Field(description="URL de PostgreSQL, p. ej. postgresql+psycopg://u:c@db/carrete")
-    secret_key: SecretStr = Field(description="Clave maestra; al menos 32 caracteres aleatorios")
+    # Al menos 32 caracteres aleatorios. Solo la usa la web: worker y backup arrancan sin ella.
+    secret_key: SecretStr | None = Field(default=None, description="Clave maestra")
     public_url: str = Field(description="Dirección pública, p. ej. https://carrete.tu-dominio.com")
 
     data_dir: Path = Path("/data")
@@ -67,6 +70,10 @@ class Settings(BaseSettings):
     log_format: Literal["json", "text"] = "json"
     # Sin definir, /metrics no existe. Con valor, se pide con «Authorization: Bearer <token>».
     metrics_token: SecretStr | None = None
+    # Entrar desde Timón con un pase firmado (ADR 0012): el secreto que comparten y la cuenta que abre.
+    # Sin secreto, esa vía no existe.
+    timon_secret: SecretStr | None = None
+    timon_user: str | None = None
 
     worker_poll_seconds: float = Field(default=2.0, gt=0)
 
@@ -93,7 +100,9 @@ class Settings(BaseSettings):
 
     @field_validator("secret_key")
     @classmethod
-    def _check_secret_key(cls, value: SecretStr) -> SecretStr:
+    def _check_secret_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or value.get_secret_value() == "":
+            return None
         secret = value.get_secret_value()
         if len(secret) < 32:
             raise ValueError("debe tener al menos 32 caracteres (genérala con: openssl rand -base64 48)")
@@ -108,6 +117,15 @@ class Settings(BaseSettings):
             return None
         if len(value.get_secret_value()) < 32:
             raise ValueError("debe tener al menos 32 caracteres (genérala con: openssl rand -hex 32)")
+        return value
+
+    @field_validator("timon_secret")
+    @classmethod
+    def _check_timon_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or value.get_secret_value() == "":
+            return None
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("debe tener al menos 32 caracteres (lo crea Timón: python3 -m timon pase)")
         return value
 
     @field_validator("public_url", "map_style_url")
@@ -145,9 +163,17 @@ class Settings(BaseSettings):
             and parts.hostname not in _LOCAL_HOSTS
         ):
             raise ValueError("CARRETE_PUBLIC_URL debe usar https:// salvo que apunte a este mismo equipo")
+        if self.timon_secret and not self.timon_user:
+            raise ValueError("CARRETE_TIMON_USER: falta decir qué cuenta se abre desde Timón")
         return self
 
     # --- Valores derivados -------------------------------------------------------------------------
+
+    @property
+    def master_key(self) -> str:
+        if self.secret_key is None:
+            raise RuntimeError(f"CARRETE_SECRET_KEY: {MISSING}")
+        return self.secret_key.get_secret_value()
 
     @property
     def public_origin(self) -> str:
@@ -186,7 +212,7 @@ def describe_errors(exc: ValidationError) -> list[str]:
         variable = f"CARRETE_{loc[0].upper()}" if loc else "configuración"
         message = error["msg"]
         if error["type"] == "missing":
-            message = "falta; defínela en .env (ver deploy/.env.example)"
+            message = MISSING
         message = message.removeprefix("Value error, ")
         lines.append(f"{variable}: {message}")
     return lines

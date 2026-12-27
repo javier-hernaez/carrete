@@ -39,6 +39,7 @@ INCLUDE = {"kept": ["kept"], "kept_pending": ["kept", "pending"], "all": ["kept"
 STRUCTURES = {"album", "date", "flat"}
 CHUNK = 1024 * 1024
 ZIP_OVERHEAD = 200  # cabeceras por fichero, de sobra
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 class InsufficientSpace(Invalid):
@@ -235,6 +236,11 @@ def _manifest_rows(
     return rows
 
 
+def _cell(value: object) -> object:
+    """Una hoja de cálculo ejecuta lo que empieza por «=»: con un apóstrofo delante es solo texto."""
+    return f"'{value}" if isinstance(value, str) and value.startswith(FORMULA_START) else value
+
+
 def _manifests(rows: list[dict[str, Any]], meta: dict[str, Any]) -> tuple[bytes, bytes]:
     as_json = json.dumps({**meta, "items": rows}, ensure_ascii=False, indent=2).encode()
     out = io.StringIO()
@@ -261,15 +267,14 @@ def _manifests(rows: list[dict[str, Any]], meta: dict[str, Any]) -> tuple[bytes,
     writer = csv.DictWriter(out, fieldnames=fields)
     writer.writeheader()
     for row in rows:
-        writer.writerow(
-            {
-                **row,
-                "paths": " | ".join(row["paths"]),
-                "albums": " | ".join(row["albums"]),
-                "tags": " | ".join(row["tags"]),
-                "comments": " | ".join(f"{c['author'] or '?'}: {c['text']}" for c in row["comments"]),
-            }
-        )
+        flat = {
+            **row,
+            "paths": " | ".join(row["paths"]),
+            "albums": " | ".join(row["albums"]),
+            "tags": " | ".join(row["tags"]),
+            "comments": " | ".join(f"{c['author'] or '?'}: {c['text']}" for c in row["comments"]),
+        }
+        writer.writerow({name: _cell(value) for name, value in flat.items()})
     return as_json, ("﻿" + out.getvalue()).encode()  # BOM: Excel lo abre bien con tildes
 
 

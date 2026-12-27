@@ -33,6 +33,21 @@ def test_check_config_ok(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     assert "válida" in capsys.readouterr().out
 
 
+def test_only_the_web_needs_the_master_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CARRETE_DATABASE_URL", "postgresql+psycopg://u:p@db/c")
+    monkeypatch.setenv("CARRETE_PUBLIC_URL", "https://a.b:10000")
+    monkeypatch.setenv("CARRETE_SECRET_KEY", "")  # como la deja Compose si no está
+    settings = cli._load_settings()
+    with pytest.raises(RuntimeError, match="CARRETE_SECRET_KEY"):
+        _ = settings.master_key
+    with pytest.raises(SystemExit) as info:
+        cli.main(["serve"])
+    assert info.value.code == cli.EXIT_CONFIG
+    assert "CARRETE_SECRET_KEY: falta" in capsys.readouterr().err
+
+
 def test_openapi(capsys: pytest.CaptureFixture[str]) -> None:
     cli.main(["openapi"])
     spec = json.loads(capsys.readouterr().out)

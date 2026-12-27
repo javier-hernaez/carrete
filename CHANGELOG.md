@@ -4,11 +4,34 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Seguridad
+
+- Fallar a propósito con el nombre de alguien ya no lo deja fuera: donde tiene una sesión abierta puede volver
+  a entrar. Los fallos se cuentan por red (en IPv6, por casa) y no cierran la entrada con llave de acceso.
+- Las contraseñas y los códigos se comprueban de uno en uno: mandar muchos a la vez ya no se salta el límite.
+  Un código o una invitación, usados dos veces a la vez, solo valen una.
+- Avisos nuevos en Administración: muchos fallos con una misma cuenta, y alguien que sabe la contraseña y está
+  probando códigos.
+- Las peticiones no pasan de 1 MB, salvo los trozos de las subidas, y una subida se para si el disco se llena a
+  medio camino.
+- `ffmpeg` y `libvips` solo abren los formatos que Carrete admite.
+- `worker` y `backup` ya no reciben la clave maestra ni llegan por la red al propio equipo, y `app` se queda sin
+  salida a internet. Todos, con límite de procesos y de registros. Al actualizar, `docker compose up -d` vuelve
+  a crear las redes.
+- En el CSV de las exportaciones, un nombre que empiece por «=» es texto y no una fórmula.
+- Un dato que la base no puede guardar se rechaza como no válido, no con un error del servidor.
+
 ### Añadido — Girar
 
 - «Girar» en el visor («Más», o la tecla R) y en la selección: un cuarto de vuelta cada vez, con «Deshacer». Se
   ve girada en todas partes, también en los enlaces públicos y al compartirla con otra app. El original no se
   toca: al descargarlo o exportarlo sale como se subió. Los vídeos no se giran.
+
+### Añadido — Abrir desde Timón
+
+- Timón, el panel del mini PC, abre Carrete con la sesión ya iniciada: le entrega un pase firmado que vale un
+  minuto y una sola vez. Lo sensible sigue pidiendo la contraseña y el código. Apagado mientras no se ponga
+  `CARRETE_TIMON_SECRET`. Ver el [ADR 0012](docs/adr/0012-entrada-desde-timon.md).
 
 ### Añadido — App Android
 

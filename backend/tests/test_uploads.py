@@ -6,6 +6,7 @@ import base64
 import hashlib
 import os
 import stat
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -228,6 +229,55 @@ def test_limits_before_accepting_bytes(
     )
     assert no_sha.json()["code"] == "no_checksum"
     assert owner.post("/api/v1/uploads", headers={"Upload-Length": "10"}).status_code == 422
+
+
+def test_uploads_stop_when_the_disk_fills_up(
+    owner: Person, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo = make_jpeg(tmp_path / "e.jpg")
+    location = tus_create(owner, owner.spaces["Pareja"], photo).headers["location"]
+    # Cabía al empezar, pero otras subidas han llenado el disco mientras tanto.
+    monkeypatch.setattr("app.storage.files.Storage.free_bytes", lambda _self: 10)
+    response = tus_patch(owner, location, photo.read_bytes(), 0)
+    assert response.status_code == 507 and response.json()["code"] == "disk_full"
+    monkeypatch.undo()
+    assert tus_patch(owner, location, photo.read_bytes(), 0).status_code == 204
+
+
+def test_malformed_uploads_are_refused(owner: Person, tmp_path: Path) -> None:
+    photo = make_jpeg(tmp_path / "e.jpg")
+
+    def create(**extra: str) -> int:
+        meta = _meta(space_id=owner.spaces["Pareja"], filename="x.jpg", sha256=sha256(photo), **extra)
+        headers = {**TUS, "Upload-Length": str(photo.stat().st_size), "Upload-Metadata": meta}
+        return owner.post("/api/v1/uploads", headers=headers).status_code
+
+    assert create(album_id="no-es-un-album") == 422
+    assert create(relative_path="carpeta\0/x.jpg") == 422
+    assert create(mtime="9" * 40) == 422
+    assert create(mtime="²") == 201  # no es una fecha: se deduce de la propia foto
+    location = tus_create(owner, owner.spaces["Pareja"], photo).headers["location"]
+    response = owner.patch(
+        location,
+        content=photo.read_bytes(),
+        headers={
+            **TUS,
+            "Upload-Offset": "0",
+            "Content-Type": "application/offset+octet-stream",
+            "Upload-Checksum": "sha256 ¿?".encode(),
+        },
+    )
+    assert response.status_code == 422 and response.json()["code"] == "bad_checksum"
+
+
+def test_requests_have_a_maximum_size(owner: Person, monkeypatch: pytest.MonkeyPatch) -> None:
+    huge = {"username": "javier", "password": "x" * (1024 * 1024)}
+    assert owner.post("/api/v1/auth/login", json=huge).status_code == 413
+    # Deshacer sobre miles de fotos sí es así de grande.
+    snapshot = {str(uuid.uuid4()): {"place_name": "x" * 200} for _ in range(5000)}
+    undo = {"ids": list(snapshot), "action": "revert", "snapshot": snapshot}
+    response = owner.post(f"/api/v1/spaces/{owner.spaces['Pareja']}/assets/batch", json=undo)
+    assert response.status_code == 200 and response.json()["count"] == 0
 
 
 def test_deduplication(owner: Person, worker: Worker, tmp_path: Path, engine: Engine) -> None:

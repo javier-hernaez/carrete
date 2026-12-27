@@ -9,7 +9,15 @@
 # Detalles, actualización, vuelta atrás y restauración: docs/operacion.md
 name: carrete
 
+x-limits: &limits
+  # Que ninguno pueda agotar los procesos ni llenar el disco del equipo a base de registros.
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
 x-hardening: &hardening
+  <<: *limits
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -23,7 +31,6 @@ x-watchtower: &watchtower
 x-app-env: &app-env
   TZ: ${TZ:-Europe/Madrid}
   CARRETE_DATABASE_URL: postgresql+psycopg://carrete:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@db:5432/carrete
-  CARRETE_SECRET_KEY: ${CARRETE_SECRET_KEY:?Define CARRETE_SECRET_KEY en .env}
   CARRETE_PUBLIC_URL: ${CARRETE_PUBLIC_URL:?Define CARRETE_PUBLIC_URL en .env}
   CARRETE_REQUIRE_2FA: ${CARRETE_REQUIRE_2FA:-true}
   CARRETE_MAX_UPLOAD_BYTES: ${CARRETE_MAX_UPLOAD_BYTES:-10737418240}
@@ -33,8 +40,6 @@ x-app-env: &app-env
   CARRETE_TRUSTED_PROXIES: ${CARRETE_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
   CARRETE_PUBLIC_LINKS: ${CARRETE_PUBLIC_LINKS:-true}
   CARRETE_LOG_LEVEL: ${CARRETE_LOG_LEVEL:-INFO}
-  CARRETE_SETUP_TOKEN: ${CARRETE_SETUP_TOKEN:-}
-  CARRETE_METRICS_TOKEN: ${CARRETE_METRICS_TOKEN:-}
 
 services:
   db:
@@ -57,6 +62,7 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
+    <<: *limits
     shm_size: 128m
     mem_limit: 512m
     cpus: 1.0
@@ -71,7 +77,14 @@ services:
     depends_on: { db: { condition: service_healthy } }
     # Mismo usuario que el dueño de las carpetas de datos en el equipo (javier = 1000).
     user: "${CARRETE_UID:-1000}:${CARRETE_GID:-1000}"
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Solo aquí: worker y backup no abren sesiones, y el worker trata ficheros de los que no hay que fiarse.
+      CARRETE_SECRET_KEY: ${CARRETE_SECRET_KEY:?Define CARRETE_SECRET_KEY en .env}
+      CARRETE_SETUP_TOKEN: ${CARRETE_SETUP_TOKEN:-}
+      CARRETE_METRICS_TOKEN: ${CARRETE_METRICS_TOKEN:-}
+      CARRETE_TIMON_SECRET: ${CARRETE_TIMON_SECRET:-}
+      CARRETE_TIMON_USER: ${CARRETE_TIMON_USER:-}
     volumes:
       - ${CARRETE_ROOT:?Define CARRETE_ROOT en .env}/datos:/data
     # Solo en 127.0.0.1: desde fuera se entra únicamente por el túnel de Cloudflare.
@@ -133,11 +146,14 @@ services:
     labels: *watchtower
 
 networks:
-  # Sin salida a internet: db, worker y backup solo se ven entre sí y con app.
+  # Sin salida a internet ni al propio equipo: db, worker y backup solo se ven entre sí y con app.
   internal:
     internal: true
-  # Solo para publicar el puerto de app en 127.0.0.1.
-  edge: {}
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
+  # Solo para publicar el puerto de app en 127.0.0.1. Sin traducir direcciones, a lo que salga de aquí nadie le
+  # puede contestar: app no necesita internet, y quien se colara en ella tampoco lo tendría.
+  edge:
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }
 
 volumes:
   pgdata: {}

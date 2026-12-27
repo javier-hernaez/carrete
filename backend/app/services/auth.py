@@ -11,10 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.models import AuthSession, RecoveryCode, User
-from app.security import crypto, passwords, ratelimit, totp
+from app.security import crypto, passwords, ratelimit, timon, totp
 from app.services import audit
 from app.services.audit import RequestInfo
-from app.services.errors import Invalid, RateLimited, ReauthRequired, Unauthorized
+from app.services.errors import Invalid, ReauthRequired, Unauthorized
+from app.services.notices import raise_notice
 
 IDLE_TIMEOUT = timedelta(days=30)
 ABSOLUTE_TIMEOUT = timedelta(days=90)
@@ -25,6 +26,10 @@ LAST_SEEN_THROTTLE = timedelta(minutes=5)
 
 TOTP_PURPOSE = "totp-secret"
 INVALID_CREDENTIALS = "Usuario o contraseña incorrectos"
+
+# Fallos en 15 minutos a partir de los que ya no parece un despiste y se avisa al administrador.
+BURST = 10
+CODE_BURST = 5
 
 
 def now() -> datetime:
@@ -171,17 +176,69 @@ def require_recent_auth(session: AuthSession) -> None:
 # --- Inicio de sesión ----------------------------------------------------------------------------------
 
 
-def _guard(db: Session, username: str | None, ip: str | None) -> None:
-    try:
-        ratelimit.check(db, username=username, ip=ip)
-    except ratelimit.TooManyAttempts as exc:
-        raise RateLimited(
-            f"Demasiados intentos. Espera {exc.retry_after} segundos.", retry_after=exc.retry_after
-        ) from exc
+def _password_keys(db: Session, username: str, ip: str | None) -> tuple[str, ...]:
+    """Los fallos de una cuenta la frenan en todas partes menos donde ya tiene una sesión abierta: si no,
+    para dejar fuera a alguien bastaría con saber su nombre y fallar a propósito una y otra vez."""
+    open_from = db.scalars(
+        select(AuthSession.ip)
+        .join(User, User.id == AuthSession.user_id)
+        .where(
+            User.username == username,
+            AuthSession.stage == "full",
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > now(),
+            AuthSession.ip.is_not(None),
+        )
+        .distinct()
+    )
+    if ip and ratelimit.network_of(ip) in {ratelimit.network_of(str(known)) for known in open_from}:
+        return ratelimit.keys(ip)
+    return ratelimit.keys(ip, f"user:{username}")
 
 
-def _fail(db: Session, *, username: str | None, user: User | None, request: RequestInfo, why: str) -> None:
-    ratelimit.record_failure(db, username=username, ip=request.ip)
+def _session_keys(session: AuthSession, request: RequestInfo) -> tuple[str, ...]:
+    """Con la sesión ya abierta no cuentan los fallos de la cuenta: serán de otros."""
+    return ratelimit.keys(request.ip, f"session:{root_id(session)}")
+
+
+def _warn_of_burst(db: Session, key: str) -> None:
+    kind, _, who = key.partition(":")
+    total = ratelimit.count(db, key)
+    if kind == "code" and total >= CODE_BURST:
+        severity = "critical"
+        message = (
+            f"Alguien sabe la contraseña de «{who}» y está probando códigos de verificación. Si no es esa "
+            "persona, hay que cambiarla ya."
+        )
+    elif kind in ("ip", "user") and total >= BURST:
+        severity = "warning"
+        where = f"desde {who}" if kind == "ip" else f"con la cuenta «{who}»"
+        message = f"Muchos intentos fallidos de acceso {where} en los últimos 15 minutos"
+    else:
+        return
+    raise_notice(
+        db,
+        "auth_burst",
+        message,
+        severity=severity,
+        dedup_key=f"auth_burst:{key}",
+        detail={kind: who, "count": total},
+    )
+
+
+def _fail(
+    db: Session,
+    keys: tuple[str, ...],
+    *,
+    username: str | None,
+    user: User | None,
+    request: RequestInfo,
+    why: str,
+) -> None:
+    ratelimit.record(db, *keys)
+    for key in keys:
+        if user is not None or not key.startswith("user:"):  # de cuentas inventadas no se avisa
+            _warn_of_burst(db, key)
     audit.record(
         db,
         "auth.login_failed",
@@ -192,6 +249,7 @@ def _fail(db: Session, *, username: str | None, user: User | None, request: Requ
     db.commit()
 
 
+@ratelimit.turn()
 def login(
     db: Session,
     settings: Settings,
@@ -203,11 +261,12 @@ def login(
     device_name: str | None = None,
 ) -> IssuedSession:
     username = normalize_username(username)
-    _guard(db, username, request.ip)
+    keys = _password_keys(db, username, request.ip)
+    ratelimit.check(db, *keys)
     user = db.scalar(select(User).where(User.username == username))
     valid = passwords.verify_password(user.password_hash if user else None, password)
     if user is None or not valid or not user.is_active:
-        _fail(db, username=username, user=user, request=request, why="credentials")
+        _fail(db, keys, username=username, user=user, request=request, why="credentials")
         raise Unauthorized(INVALID_CREDENTIALS, code="invalid_credentials")
 
     if passwords.needs_rehash(user.password_hash):
@@ -224,29 +283,51 @@ def login(
     return issued
 
 
-def _logged_in(db: Session, user: User, request: RequestInfo) -> None:
+def _logged_in(
+    db: Session, user: User, request: RequestInfo, *, detail: dict[str, str] | None = None
+) -> None:
     user.last_login_at = now()
-    ratelimit.clear(db, username=user.username)
-    audit.record(db, "auth.login", actor_id=user.id, request=request)
+    ratelimit.clear(db, f"user:{user.username}", f"code:{user.username}")
+    audit.record(db, "auth.login", actor_id=user.id, request=request, detail=detail)
 
 
+def login_from_timon(
+    db: Session, settings: Settings, passes: timon.PassChecker, token: str, request: RequestInfo
+) -> IssuedSession:
+    """Abre sesión a quien trae un pase bueno. Vale por la contraseña y el segundo factor, pero no por
+    haberlos escrito hace un momento: las acciones sensibles los siguen pidiendo."""
+    passes.redeem(token)
+    user = db.scalar(select(User).where(User.username == normalize_username(settings.timon_user or "")))
+    if user is None or not user.is_active:
+        raise timon.InvalidPass("user")
+    issued = issue_session(db, user, stage="full", request=request)
+    issued.session.reauth_at = now() - REAUTH_WINDOW
+    _logged_in(db, user, request, detail={"via": "timon"})
+    return issued
+
+
+@ratelimit.turn()
 def verify_second_factor(
     db: Session, settings: Settings, session: AuthSession, user: User, code: str, request: RequestInfo
 ) -> None:
     """Completa un inicio de sesión a medias con un código TOTP o de recuperación."""
-    _guard(db, user.username, request.ip)
+    # Aparte de los de la contraseña: hasta aquí solo llega quien ya la sabe.
+    keys = ratelimit.keys(request.ip, f"code:{user.username}")
+    ratelimit.check(db, *keys)
     if _check_code(db, settings, user, code, request):
         _upgrade(session)
         _logged_in(db, user, request)
         return
-    _fail(db, username=user.username, user=user, request=request, why="second_factor")
+    _fail(db, keys, username=user.username, user=user, request=request, why="second_factor")
     raise Unauthorized("Código incorrecto", code="invalid_code")
 
 
 def _check_code(db: Session, settings: Settings, user: User, code: str, request: RequestInfo) -> bool:
+    # Con la fila bloqueada: el mismo código, mandado dos veces a la vez, solo vale una.
+    db.refresh(user, with_for_update=True)
     if user.totp_secret_enc is None:
         return False
-    secret = crypto.decrypt(settings.secret_key.get_secret_value(), TOTP_PURPOSE, user.totp_secret_enc)
+    secret = crypto.decrypt(settings.master_key, TOTP_PURPOSE, user.totp_secret_enc)
     step = totp.verify(secret.decode(), code, last_step=user.totp_last_step)
     if step is not None:
         user.totp_last_step = step
@@ -263,8 +344,6 @@ def _check_code(db: Session, settings: Settings, user: User, code: str, request:
             recovery.used_at = now()
             left = remaining_recovery_codes(db, user.id) - 1
             audit.record(db, "auth.recovery_code_used", actor_id=user.id, request=request)
-            from app.services.notices import raise_notice
-
             raise_notice(
                 db,
                 "recovery_code_used",
@@ -283,6 +362,7 @@ def remaining_recovery_codes(db: Session, user_id: uuid.UUID) -> int:
     )
 
 
+@ratelimit.turn()
 def reauthenticate(
     db: Session,
     settings: Settings,
@@ -292,12 +372,13 @@ def reauthenticate(
     code: str | None,
     request: RequestInfo,
 ) -> None:
-    _guard(db, user.username, request.ip)
+    keys = _session_keys(session, request)
+    ratelimit.check(db, *keys)
     ok = passwords.verify_password(user.password_hash, password)
     if ok and user.has_totp:
         ok = code is not None and _check_code(db, settings, user, code, request)
     if not ok:
-        _fail(db, username=user.username, user=user, request=request, why="reauth")
+        _fail(db, keys, username=user.username, user=user, request=request, why="reauth")
         raise Unauthorized("Contraseña o código incorrectos", code="invalid_credentials")
     session.reauth_at = now()
     audit.record(db, "auth.reauth", actor_id=user.id, request=request)
@@ -308,23 +389,23 @@ def reauthenticate(
 
 def start_totp_enrollment(db: Session, settings: Settings, user: User) -> dict[str, str]:
     secret = totp.new_secret()
-    user.totp_pending_enc = crypto.encrypt(
-        settings.secret_key.get_secret_value(), TOTP_PURPOSE, secret.encode()
-    )
+    user.totp_pending_enc = crypto.encrypt(settings.master_key, TOTP_PURPOSE, secret.encode())
     uri = totp.provisioning_uri(secret, user.username)
     return {"secret": secret, "otpauth_uri": uri, "qr_svg": totp.qr_svg(uri)}
 
 
+@ratelimit.turn()
 def finish_totp_enrollment(
     db: Session, settings: Settings, session: AuthSession, user: User, code: str, request: RequestInfo
 ) -> list[str]:
     if user.totp_pending_enc is None:
         raise Invalid("Primero hay que generar el código QR", code="no_pending_totp")
-    _guard(db, user.username, request.ip)
-    secret = crypto.decrypt(settings.secret_key.get_secret_value(), TOTP_PURPOSE, user.totp_pending_enc)
+    keys = _session_keys(session, request)
+    ratelimit.check(db, *keys)
+    secret = crypto.decrypt(settings.master_key, TOTP_PURPOSE, user.totp_pending_enc)
     step = totp.verify(secret.decode(), code, last_step=None)
     if step is None:
-        _fail(db, username=user.username, user=user, request=request, why="totp_enroll")
+        _fail(db, keys, username=user.username, user=user, request=request, why="totp_enroll")
         raise Invalid(
             "El código no coincide. Comprueba la hora del móvil y vuelve a probar.", code="invalid_code"
         )
@@ -370,12 +451,14 @@ def set_password(user: User, password: str) -> None:
     user.password_changed_at = now()
 
 
+@ratelimit.turn()
 def change_password(
     db: Session, session: AuthSession, user: User, current: str, new: str, request: RequestInfo
 ) -> int:
-    _guard(db, user.username, request.ip)
+    keys = _session_keys(session, request)
+    ratelimit.check(db, *keys)
     if not passwords.verify_password(user.password_hash, current):
-        _fail(db, username=user.username, user=user, request=request, why="change_password")
+        _fail(db, keys, username=user.username, user=user, request=request, why="change_password")
         raise Unauthorized("La contraseña actual no es correcta", code="invalid_credentials")
     set_password(user, new)
     closed = revoke_all(db, user.id, keep=session)

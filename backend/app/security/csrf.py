@@ -7,8 +7,8 @@ navegador son «el mismo sitio» y ``SameSite`` no basta. Toda petición que mod
    ``fetch`` entre orígenes exigiría una comprobación CORS que no se concede), y
 2. traer ``Origin`` (o, si falta, ``Referer``) exactamente igual al origen público, **con puerto**.
 
-Las peticiones con ``Authorization: Bearer`` (app Android) no usan cookies y quedan fuera, igual que
-el inicio de sesión de la app (``EXEMPT_PATHS``), que no establece ninguna cookie.
+Las peticiones con ``Authorization: Bearer`` (app Android) no usan cookies y quedan fuera, igual que las
+dos rutas de ``EXEMPT_PATHS``.
 """
 
 from __future__ import annotations
@@ -19,9 +19,11 @@ from urllib.parse import urlsplit
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-# Inicio de sesión de la app Android: no establece cookies (el token viaja en el cuerpo de la respuesta,
-# que otra web no puede leer), así que no hay sesión que falsificar. Es la única excepción.
-EXEMPT_PATHS = frozenset({"/api/v1/auth/device/login"})
+# Las únicas excepciones:
+# - El inicio de sesión de la app Android no establece cookies (el token viaja en el cuerpo de la
+#   respuesta, que otra web no puede leer), así que no hay sesión que falsificar.
+# - El formulario de Timón viene de otra web a propósito: lo que demuestra de dónde sale es su firma.
+EXEMPT_PATHS = frozenset({"/api/v1/auth/device/login", "/api/v1/auth/timon"})
 
 
 def _origin_of(url: str) -> str:

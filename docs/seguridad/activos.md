@@ -14,7 +14,7 @@
 
 | Contenedor | Imagen | Red | Datos |
 |---|---|---|---|
-| `app` | Carrete | interna + publicación en `127.0.0.1:8010` | `datos/` |
+| `app` | Carrete | interna + publicación en `127.0.0.1:8010`, sin salida a internet | `datos/`; la única con `CARRETE_SECRET_KEY` |
 | `worker` | Carrete | solo interna | `datos/` |
 | `backup` | Carrete | solo interna | `CARRETE_ROOT` (datos y copias) |
 | `db` | `postgres:17-alpine` | solo interna | `carrete_pgdata` |
