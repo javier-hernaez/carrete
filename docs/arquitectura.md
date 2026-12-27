@@ -46,6 +46,13 @@ Capas: rutas finas → servicios de dominio (`services/`,
 `domain/`) → repositorios y almacenamiento (`storage/`, `media/`). La lógica de negocio no depende de
 FastAPI ni del sistema de ficheros real.
 
+### Muchas peticiones a la vez
+
+Las rutas corren en 40 hilos y se reparten 10 conexiones con la base de datos. Cada petición pide turno antes
+de abrir la suya (`api/turns.py`) y espera sin gastar un hilo, así que las que ya tienen conexión siempre
+encuentran uno para terminar. La conexión se suelta antes de enviar la respuesta, y también mientras llega un
+trozo de una subida. A quien no le toca en 20 segundos se le contesta `503` con `Retry-After`.
+
 ### Rutas
 
 | Ruta | Descripción |

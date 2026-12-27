@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.turns import Turn, take_turn
 from app.config import Settings
 from app.db.models import AuthSession, User
 from app.services import auth
@@ -22,7 +23,7 @@ def get_settings_dep(request: Request) -> Settings:
     return settings
 
 
-def get_db(request: Request) -> Iterator[Session]:
+def get_db(request: Request, _: TurnDep) -> Iterator[Session]:
     factory: sessionmaker[Session] = request.app.state.sessions
     db = factory()
     try:
@@ -48,7 +49,10 @@ def request_info(request: Request) -> RequestInfo:
     )
 
 
-DB = Annotated[Session, Depends(get_db)]
+# Con «function» se cierran al acabar la ruta y no al acabar de enviar la respuesta: si no, quien descarga un
+# vídeo con mala cobertura retendría la conexión todo ese rato.
+TurnDep = Annotated[Turn, Depends(take_turn, scope="function")]
+DB = Annotated[Session, Depends(get_db, scope="function")]
 SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
 ReqInfo = Annotated[RequestInfo, Depends(request_info)]
 

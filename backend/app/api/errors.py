@@ -13,7 +13,7 @@ from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.observability import request_id_var
-from app.services.errors import RateLimited, ServiceError
+from app.services.errors import ServiceError
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ async def _validation_exception(_: Request, exc: Exception) -> JSONResponse:
 async def _service_exception(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ServiceError)
     headers = None
-    if isinstance(exc, RateLimited) and "retry_after" in exc.extra:
+    if "retry_after" in exc.extra:
         headers = {"Retry-After": str(exc.extra["retry_after"])}
     return problem(exc.status, exc.message, extra={"code": exc.code, **exc.extra}, headers=headers)
 

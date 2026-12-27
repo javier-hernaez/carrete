@@ -50,6 +50,11 @@ class RateLimited(ServiceError):
     code = "rate_limited"
 
 
+class Busy(ServiceError):
+    status = 503
+    code = "busy"
+
+
 class ReauthRequired(ServiceError):
     status = 403
     code = "reauth_required"
