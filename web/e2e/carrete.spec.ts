@@ -321,7 +321,7 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await expect(page.getByRole("link", { name: "Ver las fotos de 2023" })).toBeVisible();
   await expectAccessible(page);
 
-  // Mapa: la foto de Sevilla aparece como una zona; al proveedor solo se le pide el estilo
+  // Mapa: la foto de Sevilla aparece como una zona; al proveedor solo se le piden el estilo y las letras
   await page.context().route("https://teselas.example/**", (route) =>
     route.request().url().endsWith("/estilo.json")
       ? route.fulfill({
@@ -335,13 +335,19 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
       : route.fulfill({ status: 404 }),
   );
   const clusters = page.waitForResponse(
-    (r) => /\/map\?/.test(r.url()) && r.url().includes("south=") && r.ok(),
+    (r) => /\/map\?/.test(r.url()) && r.url().includes("zoom=12&south=") && r.ok(),
   );
   await page.getByRole("link", { name: "Mapa" }).first().click();
   await expect(page.getByRole("region", { name: "Mapa de las fotos" }).locator("canvas")).toBeVisible();
   const zones = (await (await clusters).json()) as { count: number; bounds: number[] }[];
   expect(zones.map((z) => z.count)).toEqual([1]);
-  await page.goto(`/?zona=${zones[0]?.bounds.join(",") ?? ""}`);
+  // Con el mapa ya quieto sobre la foto (zoom 12; pulsar antes corta el movimiento), se pulsa en el centro:
+  // si MapLibre no puede pintar la zona, ahí no hay nada
+  const canvas = page.getByRole("region", { name: "Mapa de las fotos" }).locator("canvas");
+  await expect(async () => {
+    await canvas.click({ timeout: 1000 });
+    await expect(page).toHaveURL(/\/\?zona=/, { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /^Foto del/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Zona del mapa" })).toBeVisible();
 

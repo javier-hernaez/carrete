@@ -24,6 +24,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - En el CSV de las exportaciones, un nombre que empiece por «=» es texto y no una fórmula.
 - Un dato que la base no puede guardar se rechaza como no válido, no con un error del servidor.
 
+### Corregido — Mapa
+
+- El mapa vuelve a cargar: desde que se actualizó su librería se quedaba vacío. La prueba de extremo a extremo
+  pulsa ahora sobre la zona pintada: si se repite, falla antes de publicarse.
+
 ### Añadido — Girar
 
 - «Girar» en el visor («Más», o la tecla R) y en la selección: un cuarto de vuelta cada vez, con «Deshacer». Se
