@@ -48,7 +48,12 @@ function SpaceMap({ spaceId, styleUrl }: { spaceId: string; styleUrl: string }) 
     let cancelled = false;
     void import("maplibre-gl")
       .then(async (maplibre: MapLibre) => {
-        await import("maplibre-gl/dist/maplibre-gl.css");
+        // MapLibre busca su «worker» al lado de su propio fichero, y al empaquetar la web ya no está ahí.
+        const [worker] = await Promise.all([
+          import("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"),
+          import("maplibre-gl/dist/maplibre-gl.css"),
+        ]);
+        maplibre.setWorkerUrl(worker.default);
         if (cancelled || !container.current) return;
         const centre = (params.get("centro") ?? "").split(",").map(Number);
         const hasCentre = centre.length === 2 && centre.every((n) => Number.isFinite(n));
