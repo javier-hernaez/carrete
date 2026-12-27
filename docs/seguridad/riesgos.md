@@ -5,7 +5,7 @@ importante (nuevo despliegue, copia externa, abrir a más personas).
 
 | # | Riesgo | P | I | R | Tratamiento | Residual |
 |---|---|---|---|---|---|---|
-| R1 | Fuerza bruta o relleno de credenciales contra el acceso público | 3 | 3 | 9 | Sin registro abierto; Argon2id; 2FA obligatorio; límite de intentos por cuenta e IP con espera creciente; aviso ante ráfagas | Bajo |
+| R1 | Fuerza bruta o relleno de credenciales contra el acceso público | 3 | 3 | 9 | Sin registro abierto; Argon2id; 2FA obligatorio; límite de intentos por cuenta y por red con espera creciente; aviso ante ráfagas y cuando alguien acierta la contraseña y falla el código | Bajo |
 | R2 | Robo de sesión (XSS, cookie) | 2 | 3 | 6 | CSP estricta sin `unsafe-inline`; React escapa la salida; cookie `__Host-` `HttpOnly` `Secure`; identificador opaco con hash en servidor; caducidad y revocación | Bajo |
 | R3 | CSRF desde otra aplicación del mismo equipo (Atalaya, `pajiapp`) | 2 | 3 | 6 | `Origin` estricto con puerto + cabecera `X-Carrete-Request` en toda petición que modifica | Bajo |
 | R4 | Una vulnerabilidad en otra aplicación del mismo nombre de equipo lee la cookie de Carrete | 1 | 3 | 3 | Las cookies no se separan por puerto: la cookie es `HttpOnly` (no la lee JavaScript de otra app), opaca y revocable | **Aceptado** |

@@ -8,7 +8,7 @@ son de prioridad media o baja y están anotados abajo.
 |---|---|---|---|
 | V1 Arquitectura | Modelo de amenazas, capas, componentes conocidos | ✅ | `amenazas.md`, ADR, SBOM |
 | V2.1 Contraseñas | ≥ 12, sin composición ni caducidad, lista de comunes, hasta 256 caracteres, cambio con la actual | ✅ | `security/passwords.py`, `test_password_change_closes_other_sessions` |
-| V2.2 Autenticación general | Límite de intentos sin bloqueo permanente; aviso al usuario y al administrador | ✅ | `security/ratelimit.py`, `test_rate_limit_without_permanent_lockout` |
+| V2.2 Autenticación general | Límite de intentos por cuenta y por red, sin bloqueo permanente ni dejar fuera a quien ya está dentro; aviso al usuario y al administrador | ✅ | `security/ratelimit.py`, `services/auth.py`, `test_attempts.py` |
 | V2.4 Almacén de credenciales | Argon2id con sal; rehash si cambian los parámetros | ✅ | `passwords.py` |
 | V2.5 Recuperación | Sin preguntas secretas; enlace de un solo uso del administrador; códigos de recuperación | ✅ | `services/invitations.py` |
 | V2.7–2.8 OTP | TOTP RFC 6238, ventana ±1, sin reutilización, secretos cifrados | ✅ | `security/totp.py`, `test_login_with_totp_and_recovery_code` |

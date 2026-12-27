@@ -125,7 +125,9 @@ otra forma de borrar originales.
 El `worker` revisa cada 15 minutos y avisa en Administración si: el disco pasa del 80 % o del 90 %, la
 copia de la base de datos tiene más de 2 horas, hay originales sin copiar desde hace más de 15 minutos,
 la verificación de integridad encuentra problemas o lleva más de 9 días sin completarse, hay tareas
-fallidas, o hay ráfagas de accesos fallidos.
+fallidas. Al momento avisa también si hay ráfagas de accesos fallidos (desde una red o con una cuenta) o si
+alguien acierta una contraseña y falla cinco veces el código: ahí la contraseña ya no es secreta y hay que
+cambiarla.
 
 Las tareas fallidas se ven en Administración → Estado, con «Reintentar» y «Descartar». Descartar una solo
 la quita de la lista: el original sigue guardado y la foto se puede volver a procesar desde el visor.

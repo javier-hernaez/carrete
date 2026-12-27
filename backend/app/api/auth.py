@@ -482,10 +482,10 @@ def passkey_delete(passkey_id: uuid.UUID, current: FullAuth, db: DB, info: ReqIn
 
 
 @router.post("/auth/passkeys/login/options", response_model=PasskeyOptionsOut)
-def passkey_login_options(db: DB, settings: SettingsDep) -> PasskeyOptionsOut:
+def passkey_login_options(db: DB, settings: SettingsDep, info: ReqInfo) -> PasskeyOptionsOut:
     from app.services import passkeys
 
-    data = passkeys.login_options(db, settings)
+    data = passkeys.login_options(db, settings, info)
     db.commit()
     return PasskeyOptionsOut(**data)  # type: ignore[arg-type]
 
