@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import DB, FullAuth, OptionalAuth, PartialAuth, ReqInfo, SettingsDep
 from app.config import Settings
 from app.db.models import AuthSession
+from app.security import timon
 from app.services import audit, auth, invitations, spaces
 from app.services.errors import NotFound
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["acceso"])
 
@@ -367,8 +372,6 @@ def device_web_code(current: FullAuth, db: DB, info: ReqInfo) -> CodeOut:
 @router.get("/auth/device/web", include_in_schema=False)
 def device_web_session(code: str, db: DB, settings: SettingsDep, info: ReqInfo) -> Response:
     """La WebView abre esta dirección con el código: recibe su cookie de sesión y va a la portada."""
-    from fastapi.responses import RedirectResponse
-
     issued = auth.exchange_for_web_session(db, code[:200], info)
     if issued is None:
         return RedirectResponse("/", status_code=303)
@@ -376,6 +379,36 @@ def device_web_session(code: str, db: DB, settings: SettingsDep, info: ReqInfo) 
     response = RedirectResponse("/", status_code=303)
     set_session_cookie(response, settings, issued.token)
     return response
+
+
+# --- Timón ---------------------------------------------------------------------------------------------
+
+
+@router.post("/auth/timon", include_in_schema=False)
+def login_from_timon(
+    pase: Annotated[str, Depends(timon.read_pass)],
+    request: Request,
+    current: OptionalAuth,
+    db: DB,
+    settings: SettingsDep,
+    info: ReqInfo,
+) -> Response:
+    """Aquí llega el formulario que manda Timón al pulsar Carrete. Contesta páginas: lo ve el navegador."""
+    passes: timon.PassChecker | None = request.app.state.timon
+    if passes is None:
+        raise NotFound("No existe")
+    home = RedirectResponse("/", status_code=303)
+    if current is None or current.session.stage != "full":
+        try:
+            issued = auth.login_from_timon(db, settings, passes, pase, info)
+        except timon.InvalidPass as exc:
+            # No cuenta como contraseña fallida: adivinar un pase no es posible y, como esta ruta acepta
+            # formularios de fuera, otra web podría frenar así el acceso con contraseña de quien la visite.
+            log.warning("Pase de Timón rechazado", extra={"reason": str(exc)})
+            return HTMLResponse(timon.REJECTED, status_code=403)
+        db.commit()
+        set_session_cookie(home, settings, issued.token)
+    return home
 
 
 # --- Llaves de acceso ----------------------------------------------------------------------------------
@@ -449,10 +482,10 @@ def passkey_delete(passkey_id: uuid.UUID, current: FullAuth, db: DB, info: ReqIn
 
 
 @router.post("/auth/passkeys/login/options", response_model=PasskeyOptionsOut)
-def passkey_login_options(db: DB, settings: SettingsDep) -> PasskeyOptionsOut:
+def passkey_login_options(db: DB, settings: SettingsDep, info: ReqInfo) -> PasskeyOptionsOut:
     from app.services import passkeys
 
-    data = passkeys.login_options(db, settings)
+    data = passkeys.login_options(db, settings, info)
     db.commit()
     return PasskeyOptionsOut(**data)  # type: ignore[arg-type]
 

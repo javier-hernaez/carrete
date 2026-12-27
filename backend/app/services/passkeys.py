@@ -36,11 +36,13 @@ from webauthn.helpers.structs import (
 
 from app.config import Settings
 from app.db.models import User, WebauthnChallenge, WebauthnCredential
+from app.security import ratelimit
 from app.services import audit, auth
 from app.services.audit import RequestInfo
 from app.services.errors import Invalid, NotFound, Unauthorized
 
 CHALLENGE_TTL = timedelta(minutes=5)
+FREE_CHALLENGES = 30  # por red en 15 minutos; después, con la misma espera creciente que las contraseñas
 
 
 def rp_id(settings: Settings) -> str:
@@ -60,7 +62,7 @@ def _store_challenge(
 
 
 def _take_challenge(db: Session, challenge_id: uuid.UUID, purpose: str, user_id: uuid.UUID | None) -> bytes:
-    record = db.get(WebauthnChallenge, challenge_id)
+    record = db.get(WebauthnChallenge, challenge_id, with_for_update=True)
     if (
         record is None
         or record.purpose != purpose
@@ -129,7 +131,13 @@ def register(
     return record
 
 
-def login_options(db: Session, settings: Settings) -> dict[str, Any]:
+def login_options(db: Session, settings: Settings, request: RequestInfo) -> dict[str, Any]:
+    # Una firma no se acierta probando, así que fallar contraseñas no cierra esta puerta. Lo que se cuenta es
+    # cada reto, porque se guarda antes de saber quién pregunta.
+    if request.ip:
+        key = f"passkey:{ratelimit.network_of(request.ip)}"
+        ratelimit.check(db, key, free=FREE_CHALLENGES)
+        ratelimit.record(db, key)
     # Llaves «descubribles»: el navegador ofrece las que tenga, sin decir antes qué usuarios existen.
     options = generate_authentication_options(
         rp_id=rp_id(settings), user_verification=UserVerificationRequirement.REQUIRED
@@ -141,7 +149,6 @@ def login_options(db: Session, settings: Settings) -> dict[str, Any]:
 def login(
     db: Session, settings: Settings, challenge_id: uuid.UUID, credential: dict[str, Any], request: RequestInfo
 ) -> auth.IssuedSession:
-    auth._guard(db, None, request.ip)
     challenge = _take_challenge(db, challenge_id, "login", None)
     try:
         raw_id = base64url_to_bytes(str(credential.get("rawId") or credential.get("id") or ""))
@@ -150,7 +157,7 @@ def login(
     stored = db.scalar(select(WebauthnCredential).where(WebauthnCredential.credential_id == raw_id))
     user = db.get(User, stored.user_id) if stored else None
     if stored is None or user is None or not user.is_active:
-        auth._fail(db, username=None, user=None, request=request, why="passkey_unknown")
+        auth._fail(db, (), username=None, user=None, request=request, why="passkey_unknown")
         raise Unauthorized("Llave no reconocida", code="invalid_passkey")
     try:
         verified = verify_authentication_response(
@@ -163,7 +170,7 @@ def login(
             require_user_verification=True,
         )
     except InvalidAuthenticationResponse as exc:
-        auth._fail(db, username=user.username, user=user, request=request, why="passkey_invalid")
+        auth._fail(db, (), username=user.username, user=user, request=request, why="passkey_invalid")
         raise Unauthorized("La llave no es válida", code="invalid_passkey") from exc
     stored.sign_count = verified.new_sign_count
     stored.last_used_at = datetime.now(UTC)

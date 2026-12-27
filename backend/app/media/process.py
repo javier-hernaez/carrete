@@ -6,6 +6,8 @@ El ``worker`` trata ficheros no fiables con bibliotecas en C, así que:
 - corre sin red, sin privilegios y con el sistema de ficheros de solo lectura (docker-compose.yml);
 - se lee la cabecera antes de descodificar y se rechazan imágenes de más de ``MAX_PIXELS``;
 - ``ffmpeg``/``ffprobe``/``exiftool`` tienen tiempo máximo y prioridad baja;
+- cada uno solo abre lo que se admite: ``ffmpeg``, vídeos y ese fichero; ``libvips``, los formatos que su
+  autor considera seguros;
 - un fichero que no se puede procesar queda guardado y marcado, nunca se descarta.
 """
 
@@ -39,6 +41,9 @@ PREVIEW_SIZE = 2048
 VIDEO_PREVIEW_HEIGHT = 720
 TOOL_TIMEOUT = 120
 TRANSCODE_TIMEOUT = 3 * 3600
+
+# Un vídeo puede ser en realidad una lista que apunta a otros ficheros o a otra máquina.
+ONLY_VIDEO = ["-protocol_whitelist", "file", "-format_whitelist", "mov,matroska"]
 
 # Lo que reproducen todos los navegadores sin conversión.
 PLAYABLE = {("mp4", "h264"), ("webm", "vp8"), ("webm", "vp9"), ("webm", "av1"), ("mp4", "av1")}
@@ -105,9 +110,8 @@ def _first(meta: dict[str, Any], *keys: str) -> Any:
 
 
 def probe_video(path: Path) -> dict[str, Any]:
-    out = _run(
-        [_tool("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]
-    )
+    show = ["-print_format", "json", "-show_format", "-show_streams"]
+    out = _run([_tool("ffprobe"), "-v", "error", *ONLY_VIDEO, *show, str(path)])
     data: dict[str, Any] = json.loads(out or b"{}")
     return data
 
@@ -237,6 +241,7 @@ def make_video_derivatives(source: Path, out_dir: Path, info: VideoInfo) -> tupl
                 "error",
                 "-ss",
                 f"{seek:.2f}",
+                *ONLY_VIDEO,
                 "-i",
                 str(source),
                 "-frames:v",
@@ -246,7 +251,8 @@ def make_video_derivatives(source: Path, out_dir: Path, info: VideoInfo) -> tupl
             ]
         )
         if not poster.exists():  # vídeo muy corto: primer fotograma
-            _run([_tool("ffmpeg"), "-v", "error", "-i", str(source), "-frames:v", "1", "-y", str(poster)])
+            first = ["-i", str(source), "-frames:v", "1", "-y", str(poster)]
+            _run([_tool("ffmpeg"), "-v", "error", *ONLY_VIDEO, *first])
         _, _, thash, dhash = make_image_derivatives(poster, out_dir)
 
     playable = (info.container, info.codec) in PLAYABLE and info.rotation == 0
@@ -261,6 +267,7 @@ def make_video_derivatives(source: Path, out_dir: Path, info: VideoInfo) -> tupl
         _tool("ffmpeg"),
         "-v",
         "error",
+        *ONLY_VIDEO,
         "-i",
         str(source),
         "-map",
@@ -301,8 +308,8 @@ def strip_video(source: Path, target: Path) -> None:
         raise MediaError("No se encuentra el vídeo en disco")
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f"{target.stem}.tmp{target.suffix}")
-    args = [_tool("ffmpeg"), "-v", "error", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?"]
-    args += ["-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+    args = [_tool("ffmpeg"), "-v", "error", *ONLY_VIDEO, "-i", str(source)]
+    args += ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
     if target.suffix == ".mp4":
         args += ["-movflags", "+faststart"]
     _run([*args, "-y", str(tmp)], timeout=TRANSCODE_TIMEOUT)
@@ -454,3 +461,4 @@ def environment_ready() -> list[str]:
 
 
 os.environ.setdefault("VIPS_CONCURRENCY", "2")
+os.environ["VIPS_BLOCK_UNTRUSTED"] = "1"

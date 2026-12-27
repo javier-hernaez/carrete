@@ -167,5 +167,9 @@ class TestWeb:
         assert response.text != "no"
         assert "Carrete" in response.text
 
+    def test_null_in_the_path_is_not_a_failure(self, web_client: TestClient) -> None:
+        assert web_client.get("/%00").status_code == 404
+        assert web_client.get("/fotos/%00.png").status_code == 404
+
     def test_api_paths_never_return_html(self, web_client: TestClient) -> None:
         assert web_client.get("/api/v1/nada").headers["content-type"] == "application/problem+json"

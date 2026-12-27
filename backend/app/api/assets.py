@@ -482,7 +482,8 @@ class BatchOut(CountOut):
     undo: dict[str, object] | None = None
 
 
-@router.post("/spaces/{space_id}/assets/batch", response_model=BatchOut)
+# Deshacer sobre 5000 fotos devuelve cómo estaba cada una: más de un mega.
+@router.post("/spaces/{space_id}/assets/batch", response_model=BatchOut, max_body_size=4 * 1024 * 1024)
 def batch(
     space_id: uuid.UUID, body: BatchIn, current: FullAuth, db: DB, info: ReqInfo, storage: StorageDep
 ) -> BatchOut:

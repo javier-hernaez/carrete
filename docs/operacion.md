@@ -125,7 +125,9 @@ otra forma de borrar originales.
 El `worker` revisa cada 15 minutos y avisa en Administración si: el disco pasa del 80 % o del 90 %, la
 copia de la base de datos tiene más de 2 horas, hay originales sin copiar desde hace más de 15 minutos,
 la verificación de integridad encuentra problemas o lleva más de 9 días sin completarse, hay tareas
-fallidas, o hay ráfagas de accesos fallidos.
+fallidas. Al momento avisa también si hay ráfagas de accesos fallidos (desde una red o con una cuenta) o si
+alguien acierta una contraseña y falla cinco veces el código: ahí la contraseña ya no es secreta y hay que
+cambiarla.
 
 Las tareas fallidas se ven en Administración → Estado, con «Reintentar» y «Descartar». Descartar una solo
 la quita de la lista: el original sigue guardado y la foto se puede volver a procesar desde el visor.
@@ -220,6 +222,20 @@ Ajustes → Llaves de acceso → «Añadir». Solo funcionan en la dirección de
 HTTPS, o `localhost`): una llave creada en `http://127.0.0.1:8010` no vale en la dirección pública. Créalas
 entrando por ella. Si cambia la dirección, las llaves anteriores dejan de valer: hay que entrar con
 contraseña y volver a crearlas. La contraseña y la 2FA siguen valiendo; quitar una llave pide volver a identificarse.
+
+## Abrir Carrete desde Timón
+
+Timón, el panel del mini PC, puede abrir Carrete con la sesión ya iniciada ([ADR 0012](adr/0012-entrada-desde-timon.md)).
+En su carpeta, crea el secreto que comparten y déjalo en `.env`:
+
+```sh
+python3 -m timon pase carrete --en ~/work/Carrete/deploy/.env --variable CARRETE_TIMON_SECRET
+```
+
+Añade ahí `CARRETE_TIMON_USER=` con tu nombre de usuario y haz `docker compose up -d`. En `timon.toml`, la app
+`carrete` lleva `pase = "/api/v1/auth/timon"`. Para quitarlo, deja el secreto vacío.
+
+El pase vale por la contraseña y el código del móvil, así que la contraseña de Timón tiene que ser igual de buena.
 
 ## Exponer a internet
 

@@ -40,6 +40,7 @@ from app.db import get_engine
 from app.metrics import HttpMetrics
 from app.security.csrf import CSRFMiddleware
 from app.security.headers import RequestContextMiddleware, SecurityHeadersMiddleware
+from app.security.timon import PassChecker
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +61,8 @@ NOT_COMPRESSED = (
 # Rutas que nunca son la web: si no existen, 404 en problem+json en lugar de devolver index.html.
 _NON_SPA_PREFIXES = ("/api/", "/healthz", "/readyz", "/metrics", "/assets/")
 
+MAX_BODY = 1024 * 1024  # las que necesitan más (subir trozos, deshacer) lo dicen en su ruta
+
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
     settings = settings or get_settings()
@@ -73,6 +76,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         redoc_url=None,
         openapi_url="/api/openapi.json" if is_dev else None,
         lifespan=_lifespan,
+        max_body_size=MAX_BODY,
     )
     app.state.settings = settings
     app.state.started_at = time.time()
@@ -83,6 +87,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     configured = settings.setup_token.get_secret_value() if settings.setup_token else None
     app.state.setup_token = configured or secrets.token_hex(12)
     app.state.setup_token_generated = configured is None
+    app.state.timon = (
+        PassChecker(settings.timon_secret.get_secret_value(), settings.public_origin)
+        if settings.timon_secret
+        else None
+    )
 
     install_error_handlers(app)
     app.include_router(health.router)
@@ -156,7 +165,7 @@ def _mount_web(app: FastAPI, static_dir: Path) -> None:
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str, request: Request) -> Response:
-        if request.url.path.startswith(_NON_SPA_PREFIXES):
+        if request.url.path.startswith(_NON_SPA_PREFIXES) or "\0" in path:
             return problem(404, "No existe")
         if path:
             candidate = (root / path).resolve()

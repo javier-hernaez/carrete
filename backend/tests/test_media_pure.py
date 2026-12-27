@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.media import dates, sniff
+from app.media import dates, process, sniff
 from app.media.thumbhash import rgba_to_thumbhash
+from tests.media_files import make_video
 
 MADRID = ZoneInfo("Europe/Madrid")
 UPLOADED = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
@@ -42,6 +44,21 @@ def test_detects_supported_types(header: bytes, expected: tuple[str, str]) -> No
 )
 def test_rejects_everything_else(header: bytes) -> None:
     assert sniff.detect(header) is None
+
+
+def test_a_playlist_is_not_a_video(tmp_path: Path) -> None:
+    make_video(tmp_path / "de-verdad.mp4")
+    playlist = tmp_path / "lista.mp4"
+    playlist.write_text("ffconcat version 1.0\nfile 'de-verdad.mp4'\n")
+    with pytest.raises(process.MediaError, match="whitelist"):
+        process.probe_video(playlist)
+
+
+def test_only_photo_formats_are_decoded(tmp_path: Path) -> None:
+    svg = tmp_path / "foto.jpg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"></svg>')
+    with pytest.raises(Exception, match="not a known file format"):
+        process.make_image_derivatives(svg, tmp_path / "derivados")
 
 
 @pytest.mark.parametrize(

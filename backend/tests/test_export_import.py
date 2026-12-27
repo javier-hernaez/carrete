@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
 from app.jobs.worker import Worker
+from app.services import exports
 from app.storage.naming import UniqueNames, file_name, folders_for, safe_component
 from tests.helpers import Person, invite, join
 from tests.media_files import make_jpeg, sha256
@@ -116,6 +117,24 @@ def test_export_zip_matches_manifest_and_resumes(
             ).scalar_one()
             == "space"
         )
+
+
+def test_the_spreadsheet_has_no_formulas() -> None:
+    row: dict[str, object] = {
+        "paths": ["-10 grados/a.jpg"],
+        "albums": ["=HYPERLINK(...)", "Boda"],
+        "tags": [],
+        "comments": [{"author": "@ana", "text": "hola"}],
+        "description": "+34 600",
+        "lat": -3.7,
+        "favorite": True,
+    }
+    as_json, as_csv = exports._manifests([row], {"space": "Pareja"})
+    assert json.loads(as_json)["items"][0]["albums"] == ["=HYPERLINK(...)", "Boda"]
+    [cells] = csv.DictReader(io.StringIO(as_csv.decode("utf-8-sig")))
+    assert cells["albums"] == "'=HYPERLINK(...) | Boda" and cells["paths"] == "'-10 grados/a.jpg"
+    assert cells["comments"] == "'@ana: hola" and cells["description"] == "'+34 600"
+    assert cells["lat"] == "-3.7" and cells["favorite"] == "True"  # los números siguen siendo números
 
 
 def test_export_options_and_volumes(

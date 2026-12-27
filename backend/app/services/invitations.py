@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.models import Invitation, RecoveryCode, Space, User
-from app.security import crypto
+from app.security import crypto, ratelimit
 from app.services import audit, auth, spaces
 from app.services.audit import RequestInfo
 from app.services.errors import Conflict, Forbidden, Invalid, NotFound
@@ -88,8 +88,10 @@ def run_setup(
     db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": SETUP_LOCK})
     if not setup_needed(db):
         raise NotFound("La instalación ya está hecha")
+    keys = ratelimit.keys(request.ip)
+    ratelimit.check(db, *keys)
     if not crypto.tokens_equal(token.strip(), expected_token):
-        auth._fail(db, username=None, user=None, request=request, why="setup_token")
+        auth._fail(db, keys, username=None, user=None, request=request, why="setup_token")
         raise Forbidden("El código de arranque no es correcto", code="invalid_setup_token")
     user = create_user(db, username, display_name, password, is_admin=True)
     spaces.create(db, user, space_name, request)
@@ -138,7 +140,9 @@ def create_invitation(
 
 def _usable(db: Session, token: str, kind: str) -> Invitation:
     invitation = db.scalar(
-        select(Invitation).where(Invitation.token_hash == crypto.hash_token(token), Invitation.kind == kind)
+        select(Invitation)
+        .where(Invitation.token_hash == crypto.hash_token(token), Invitation.kind == kind)
+        .with_for_update()  # dos personas con el mismo enlace, a la vez: solo entra una
     )
     if (
         invitation is None
