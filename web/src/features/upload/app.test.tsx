@@ -178,8 +178,8 @@ describe("copia automática en Ajustes", () => {
 });
 
 describe("compartir fotos con otra app", () => {
-  const photo = { id: "a1", kind: "photo", processing_state: "ready" } as const;
-  const video = { id: "a2", kind: "video", processing_state: "ready" } as const;
+  const photo = { id: "a1", kind: "photo", rotation: 0, processing_state: "ready" } as const;
+  const video = { id: "a2", kind: "video", rotation: 0, processing_state: "ready" } as const;
 
   it("en la app lo prepara la propia app", async () => {
     const { calls } = fakeApp();

@@ -128,6 +128,13 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   const viewer = page.getByRole("dialog", { name: "Visor de fotos" });
   await expect(viewer.getByText("1 de 3")).toBeVisible();
   await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 640);
+
+  // Girar: la foto, que es vertical, pasa a apaisada sin recargar nada, y se deshace
+  await page.keyboard.press("r");
+  await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 1280);
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 640);
+
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByText("2 de 3")).toBeVisible();
   await page.keyboard.press("i");

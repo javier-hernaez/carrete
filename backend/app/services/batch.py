@@ -14,10 +14,12 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.db.models import Asset, User
+from app.db.models import Asset, Blob, User
+from app.media import rotate
 from app.services import albums, audit, spaces, tags, trash
 from app.services.audit import RequestInfo
 from app.services.errors import Invalid
+from app.storage.files import Storage
 
 MINIMUM_ROLE = {
     "trash": "collaborator",
@@ -32,7 +34,9 @@ MINIMUM_ROLE = {
     "shift_date": "collaborator",
     "revert": "collaborator",
     "set_location": "collaborator",
+    "rotate": "collaborator",
 }
+MAX_ROTATE = 200  # cada una son unos milisegundos de trabajo dentro de la petición
 
 REVERTIBLE = {
     "review_state",
@@ -73,6 +77,7 @@ def apply(
     action: str,
     params: dict[str, Any],
     request: RequestInfo,
+    storage: Storage,
 ) -> tuple[int, dict[str, Any] | None]:
     """Aplica la acción. Devuelve (cuántos cambiaron, operación para deshacer)."""
     minimum = MINIMUM_ROLE.get(action)
@@ -191,6 +196,28 @@ def apply(
             assign_place(asset)
             count += 1
         return count, {"action": "revert", "snapshot": before}
+
+    if action == "rotate":
+        degrees = params.get("degrees")
+        if degrees not in (90, 180, 270):
+            raise Invalid("Solo se puede girar en cuartos de vuelta", code="invalid_rotation")
+        if len(valid) > MAX_ROTATE:
+            raise Invalid(f"Como mucho {MAX_ROTATE} fotos de una vez", code="too_many")
+        count = 0
+        # El vídeo no se gira (habría que convertirlo entero) y lo que está sin procesar no tiene qué girar.
+        rows = db.execute(
+            select(Asset, Blob.sha256)
+            .join(Blob, Blob.id == Asset.blob_id)
+            .where(in_space, Asset.kind == "photo", Asset.processing_state == "ready")
+            .order_by(Asset.id)
+            .with_for_update(of=Asset)
+        )
+        for asset, sha256 in rows:
+            out_dir = storage.derivative_dir(sha256)
+            if (out_dir / "thumb.webp").is_file():
+                rotate.turn(asset, out_dir, degrees)
+                count += 1
+        return count, {"action": "rotate", "degrees": 360 - degrees} if count else None
 
     # revert: vuelve a dejar cada elemento como estaba según la instantánea de una acción anterior.
     return _revert(db, space_id, valid, params, user), None

@@ -4,6 +4,7 @@ import type { AssetItem } from "../../api/client";
 import { thumbHashToPlaceholder } from "../../media/thumbhash";
 import { formatDuration } from "./format";
 import styles from "./photos.module.css";
+import { thumbUrl } from "./source";
 
 interface ThumbProps {
   asset: AssetItem;
@@ -62,7 +63,7 @@ export const Thumb = memo(function Thumb({
       >
         {ready && (
           <img
-            src={`/api/v1/assets/${asset.id}/thumb`}
+            src={thumbUrl(asset)}
             alt=""
             loading="lazy"
             decoding="async"

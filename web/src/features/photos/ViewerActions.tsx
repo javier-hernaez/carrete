@@ -33,6 +33,8 @@ export function ViewerActions({
     void actions.review(ids, asset.review_state === "discarded" ? "pending" : "discarded");
   };
   const favorite = () => void actions.favorite(ids, !asset.is_favorite);
+  const isPhoto = asset.kind === "photo";
+  const rotate = () => void actions.rotate(ids);
   const trash = () => {
     onRemoved();
     void actions.trash(ids);
@@ -49,6 +51,7 @@ export function ViewerActions({
     else if (key === "delete") trash();
     else if (key === "e") setDialog("tags");
     else if (key === "a") setDialog("album");
+    else if (key === "r" && isPhoto) rotate();
     else return;
     e.preventDefault();
   });
@@ -102,6 +105,11 @@ export function ViewerActions({
       {dialog === "more" && (
         <Dialog title="Más acciones" onClose={() => setDialog(null)} light>
           <Menu>
+            {isPhoto && (
+              <MenuItem icon="rotate" onClick={run(rotate)}>
+                Girar
+              </MenuItem>
+            )}
             <MenuItem icon="calendar" onClick={() => setDialog("date")}>
               Cambiar la fecha
             </MenuItem>

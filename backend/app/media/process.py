@@ -386,6 +386,11 @@ def process_asset(db: Session, storage: Storage, asset_id: uuid.UUID) -> None:
 
     cache.write(out_dir, thash, dhash, asset.has_preview_video)
     asset.thumbhash = thash
+    if asset.rotation:  # al procesarla otra vez, sigue como la dejaron
+        from app.media import rotate
+
+        degrees, asset.rotation = asset.rotation, 0
+        rotate.turn(asset, out_dir, degrees)
     asset.phash = dhash
     asset.camera = camera[:200] if camera else None
     takeout = asset.metadata_json.get("takeout") if isinstance(asset.metadata_json, dict) else None

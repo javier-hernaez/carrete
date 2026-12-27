@@ -548,6 +548,11 @@
             "title": "Review State",
             "type": "string"
           },
+          "rotation": {
+            "default": 0,
+            "title": "Rotation",
+            "type": "integer"
+          },
           "sha256": {
             "title": "Sha256",
             "type": "string"
@@ -778,6 +783,11 @@
             ],
             "title": "Review State",
             "type": "string"
+          },
+          "rotation": {
+            "default": 0,
+            "title": "Rotation",
+            "type": "integer"
           },
           "source": {
             "enum": [
@@ -1048,7 +1058,8 @@
               "set_date",
               "shift_date",
               "revert",
-              "set_location"
+              "set_location",
+              "rotate"
             ],
             "title": "Action",
             "type": "string"
@@ -1064,6 +1075,22 @@
               }
             ],
             "title": "Album Id"
+          },
+          "degrees": {
+            "anyOf": [
+              {
+                "enum": [
+                  90,
+                  180,
+                  270
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degrees"
           },
           "ids": {
             "items": {
@@ -1625,6 +1652,11 @@
             ],
             "title": "Review State",
             "type": "string"
+          },
+          "rotation": {
+            "default": 0,
+            "title": "Rotation",
+            "type": "integer"
           },
           "size_bytes": {
             "title": "Size Bytes",
@@ -2798,6 +2830,11 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "rotation": {
+            "default": 0,
+            "title": "Rotation",
+            "type": "integer"
           },
           "thumbhash": {
             "anyOf": [
