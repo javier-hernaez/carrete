@@ -10,12 +10,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from collections.abc import Sequence
 
 from pydantic import ValidationError
 
-from app.config import Settings, describe_errors, get_settings
+from app.config import MISSING, Settings, describe_errors, get_settings
 
 log = logging.getLogger("carrete")
 
@@ -23,14 +24,20 @@ EXIT_CONFIG = 2
 EXIT_MIGRATION = 3
 
 
-def _load_settings() -> Settings:
+def _load_settings(*, web: bool = False) -> Settings:
+    errors: list[str] = []
     try:
-        return get_settings()
+        settings = get_settings()
     except ValidationError as exc:
-        print("La configuración no es válida; Carrete no arranca:", file=sys.stderr)  # noqa: T201
-        for line in describe_errors(exc):
-            print(f"  - {line}", file=sys.stderr)  # noqa: T201
-        raise SystemExit(EXIT_CONFIG) from None
+        errors = describe_errors(exc)
+    if web and not os.environ.get("CARRETE_SECRET_KEY"):  # los demás contenedores arrancan sin ella
+        errors.append(f"CARRETE_SECRET_KEY: {MISSING}")
+    if not errors:
+        return settings
+    print("La configuración no es válida; Carrete no arranca:", file=sys.stderr)  # noqa: T201
+    for line in errors:
+        print(f"  - {line}", file=sys.stderr)  # noqa: T201
+    raise SystemExit(EXIT_CONFIG)
 
 
 def _setup(settings: Settings) -> None:
@@ -55,7 +62,7 @@ def cmd_serve(_: argparse.Namespace) -> None:
 
     from app.main import create_app
 
-    settings = _load_settings()
+    settings = _load_settings(web=True)
     _setup(settings)
     _migrate(settings)
     uvicorn.run(
@@ -234,7 +241,7 @@ def cmd_library(_: argparse.Namespace) -> None:
 
 
 def cmd_check_config(_: argparse.Namespace) -> None:
-    settings = _load_settings()
+    settings = _load_settings(web=True)
     print(f"Configuración válida. Dirección pública: {settings.public_url}")  # noqa: T201
 
 

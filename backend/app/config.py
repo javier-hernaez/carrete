@@ -32,6 +32,8 @@ DEFAULT_TRUSTED_PROXIES = "127.0.0.1/32,::1/128,172.16.0.0/12"
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
+MISSING = "falta; defínela en .env (ver deploy/.env.example)"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CARRETE_", extra="ignore", frozen=True)
@@ -39,7 +41,8 @@ class Settings(BaseSettings):
     environment: Literal["production", "development", "test"] = "production"
 
     database_url: str = Field(description="URL de PostgreSQL, p. ej. postgresql+psycopg://u:c@db/carrete")
-    secret_key: SecretStr = Field(description="Clave maestra; al menos 32 caracteres aleatorios")
+    # Al menos 32 caracteres aleatorios. Solo la usa la web: worker y backup arrancan sin ella.
+    secret_key: SecretStr | None = Field(default=None, description="Clave maestra")
     public_url: str = Field(description="Dirección pública, p. ej. https://carrete.tu-dominio.com")
 
     data_dir: Path = Path("/data")
@@ -97,7 +100,9 @@ class Settings(BaseSettings):
 
     @field_validator("secret_key")
     @classmethod
-    def _check_secret_key(cls, value: SecretStr) -> SecretStr:
+    def _check_secret_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or value.get_secret_value() == "":
+            return None
         secret = value.get_secret_value()
         if len(secret) < 32:
             raise ValueError("debe tener al menos 32 caracteres (genérala con: openssl rand -base64 48)")
@@ -165,6 +170,12 @@ class Settings(BaseSettings):
     # --- Valores derivados -------------------------------------------------------------------------
 
     @property
+    def master_key(self) -> str:
+        if self.secret_key is None:
+            raise RuntimeError(f"CARRETE_SECRET_KEY: {MISSING}")
+        return self.secret_key.get_secret_value()
+
+    @property
     def public_origin(self) -> str:
         """Origen exacto (esquema, equipo y puerto) que se exige en la cabecera Origin."""
         parts = urlsplit(self.public_url)
@@ -201,7 +212,7 @@ def describe_errors(exc: ValidationError) -> list[str]:
         variable = f"CARRETE_{loc[0].upper()}" if loc else "configuración"
         message = error["msg"]
         if error["type"] == "missing":
-            message = "falta; defínela en .env (ver deploy/.env.example)"
+            message = MISSING
         message = message.removeprefix("Value error, ")
         lines.append(f"{variable}: {message}")
     return lines

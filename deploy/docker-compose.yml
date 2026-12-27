@@ -23,7 +23,6 @@ x-watchtower: &watchtower
 x-app-env: &app-env
   TZ: ${TZ:-Europe/Madrid}
   CARRETE_DATABASE_URL: postgresql+psycopg://carrete:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@db:5432/carrete
-  CARRETE_SECRET_KEY: ${CARRETE_SECRET_KEY:?Define CARRETE_SECRET_KEY en .env}
   CARRETE_PUBLIC_URL: ${CARRETE_PUBLIC_URL:?Define CARRETE_PUBLIC_URL en .env}
   CARRETE_REQUIRE_2FA: ${CARRETE_REQUIRE_2FA:-true}
   CARRETE_MAX_UPLOAD_BYTES: ${CARRETE_MAX_UPLOAD_BYTES:-10737418240}
@@ -33,8 +32,6 @@ x-app-env: &app-env
   CARRETE_TRUSTED_PROXIES: ${CARRETE_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
   CARRETE_PUBLIC_LINKS: ${CARRETE_PUBLIC_LINKS:-true}
   CARRETE_LOG_LEVEL: ${CARRETE_LOG_LEVEL:-INFO}
-  CARRETE_SETUP_TOKEN: ${CARRETE_SETUP_TOKEN:-}
-  CARRETE_METRICS_TOKEN: ${CARRETE_METRICS_TOKEN:-}
 
 services:
   db:
@@ -73,7 +70,10 @@ services:
     user: "${CARRETE_UID:-1000}:${CARRETE_GID:-1000}"
     environment:
       <<: *app-env
-      # Solo aquí: worker y backup no abren sesiones.
+      # Solo aquí: worker y backup no abren sesiones, y el worker trata ficheros de los que no hay que fiarse.
+      CARRETE_SECRET_KEY: ${CARRETE_SECRET_KEY:?Define CARRETE_SECRET_KEY en .env}
+      CARRETE_SETUP_TOKEN: ${CARRETE_SETUP_TOKEN:-}
+      CARRETE_METRICS_TOKEN: ${CARRETE_METRICS_TOKEN:-}
       CARRETE_TIMON_SECRET: ${CARRETE_TIMON_SECRET:-}
       CARRETE_TIMON_USER: ${CARRETE_TIMON_USER:-}
     volumes:

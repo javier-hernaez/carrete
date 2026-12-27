@@ -263,7 +263,7 @@ def verify_second_factor(
 def _check_code(db: Session, settings: Settings, user: User, code: str, request: RequestInfo) -> bool:
     if user.totp_secret_enc is None:
         return False
-    secret = crypto.decrypt(settings.secret_key.get_secret_value(), TOTP_PURPOSE, user.totp_secret_enc)
+    secret = crypto.decrypt(settings.master_key, TOTP_PURPOSE, user.totp_secret_enc)
     step = totp.verify(secret.decode(), code, last_step=user.totp_last_step)
     if step is not None:
         user.totp_last_step = step
@@ -325,9 +325,7 @@ def reauthenticate(
 
 def start_totp_enrollment(db: Session, settings: Settings, user: User) -> dict[str, str]:
     secret = totp.new_secret()
-    user.totp_pending_enc = crypto.encrypt(
-        settings.secret_key.get_secret_value(), TOTP_PURPOSE, secret.encode()
-    )
+    user.totp_pending_enc = crypto.encrypt(settings.master_key, TOTP_PURPOSE, secret.encode())
     uri = totp.provisioning_uri(secret, user.username)
     return {"secret": secret, "otpauth_uri": uri, "qr_svg": totp.qr_svg(uri)}
 

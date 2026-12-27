@@ -71,7 +71,6 @@ def test_missing_values_are_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     lines = describe_errors(info.value)
     assert {line.split(":")[0] for line in lines} == {
         "CARRETE_DATABASE_URL",
-        "CARRETE_SECRET_KEY",
         "CARRETE_PUBLIC_URL",
     }
     assert all("falta" in line for line in lines)

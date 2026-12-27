@@ -172,7 +172,7 @@ def cookie_name(link: ShareLink) -> str:
 
 
 def _signature(settings: Settings, link: ShareLink, expires: int) -> str:
-    key = crypto.derive_key(settings.secret_key.get_secret_value(), "share-unlock")
+    key = crypto.derive_key(settings.master_key, "share-unlock")
     message = f"{link.id}|{link.password_hash}|{expires}"
     return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
 
