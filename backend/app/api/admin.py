@@ -158,7 +158,7 @@ def list_audit(
     actor_id: uuid.UUID | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    cursor: str | None = Query(default=None, max_length=100),
+    cursor: uuid.UUID | None = None,
     limit: int = Query(default=100, ge=1, le=500),
 ) -> AuditPage:
     query = select(AuditEntry, User.display_name).outerjoin(User, User.id == AuditEntry.actor_id)
@@ -171,7 +171,7 @@ def list_audit(
     if until:
         query = query.where(AuditEntry.occurred_at < until)
     if cursor:
-        query = query.where(AuditEntry.id < uuid.UUID(cursor))
+        query = query.where(AuditEntry.id < cursor)
     rows = db.execute(query.order_by(AuditEntry.id.desc()).limit(limit + 1)).tuples().all()
     items = [
         AuditOut(

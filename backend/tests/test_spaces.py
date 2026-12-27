@@ -218,6 +218,7 @@ def test_audit_and_notices(world, engine: Engine) -> None:  # type: ignore[no-un
     assert len(page["items"]) == 5 and page["next_cursor"]
     following = javier.get("/api/v1/admin/audit", params={"cursor": page["next_cursor"]}).json()
     assert {i["id"] for i in following["items"]}.isdisjoint({i["id"] for i in page["items"]})
+    assert javier.get("/api/v1/admin/audit", params={"cursor": "nada"}).status_code == 422
     failed = javier.get("/api/v1/admin/audit", params={"action": "auth.login_failed"}).json()["items"]
     assert len(failed) == 3 and failed[0]["detail"]["username"] == "lucia"
     actions = {i["action"] for i in javier.get("/api/v1/admin/audit", params={"limit": 500}).json()["items"]}

@@ -41,6 +41,7 @@ TUS_VERSION = "1.0.0"
 MAX_CHUNK = 50 * 1024 * 1024
 UPLOAD_TTL = timedelta(hours=48)
 TUS_HEADERS = {"Tus-Resumable": TUS_VERSION, "Cache-Control": "no-store"}
+DISK_FULL = "No queda espacio libre suficiente en el servidor. Avisa al administrador."
 
 
 class PayloadTooLarge(ServiceError):
@@ -133,21 +134,24 @@ def create_upload(
             max_bytes=settings.max_upload_bytes,
         )
     if storage.free_bytes() - upload_length < settings.min_free_bytes:
-        raise InsufficientStorage("No queda espacio libre suficiente en el servidor. Avisa al administrador.")
+        raise InsufficientStorage(DISK_FULL)
     if sha in assets.present_hashes(db, space_id, [sha]):
         raise Conflict("Ya estaba en este espacio", code="duplicate")
 
-    mtime = meta.get("mtime")
-    album = meta.get("album_id")
+    mtime = meta.get("mtime", "")
+    try:
+        album_id = uuid.UUID(meta["album_id"]) if meta.get("album_id") else None
+    except ValueError as exc:
+        raise Invalid("Ese álbum no existe", code="bad_metadata") from exc
     upload = Upload(
         user_id=current.user.id,
         space_id=space_id,
-        album_id=uuid.UUID(album) if album else None,
+        album_id=album_id,
         filename=_clean_filename(meta.get("filename", "")),
         relative_path=(meta.get("relative_path") or None),
         declared_size=upload_length,
         declared_sha256=sha,
-        client_mtime_ms=int(mtime) if mtime and mtime.isdigit() else None,
+        client_mtime_ms=int(mtime) if mtime.isascii() and mtime.isdigit() else None,
         uploaded_via="android" if current.session.kind == "device" else "web",
         expires_at=datetime.now(UTC) + UPLOAD_TTL,
     )
@@ -184,7 +188,7 @@ def upload_status(upload_id: uuid.UUID, current: FullAuth, db: DB) -> Response:
     )
 
 
-@router.patch("/{upload_id}")
+@router.patch("/{upload_id}", max_body_size=MAX_CHUNK)
 async def upload_chunk(
     upload_id: uuid.UUID,
     request: Request,
@@ -213,7 +217,14 @@ async def upload_chunk(
         algorithm, _, value = upload_checksum.partition(" ")
         if algorithm != "sha256":
             raise Invalid("Algoritmo de suma de comprobación no admitido", code="bad_checksum_algorithm")
-        expected_digest = base64.b64decode(value)
+        try:
+            expected_digest = base64.b64decode(value, validate=True)
+        except ValueError as exc:
+            raise Invalid("Suma de comprobación mal codificada", code="bad_checksum") from exc
+
+    # Al empezar solo se miró que cupiera esta: varias a la vez, juntas, podrían llenar el disco.
+    if storage.free_bytes() < settings.min_free_bytes:
+        raise InsufficientStorage(DISK_FULL)
 
     path = storage.upload_path(upload.id)
     digest = hashlib.sha256()
@@ -226,9 +237,6 @@ async def upload_chunk(
             if not chunk:
                 continue
             received += len(chunk)
-            if received > MAX_CHUNK:
-                f.truncate(upload.offset)
-                raise PayloadTooLarge("Trozo demasiado grande (máximo 50 MB por petición)")
             if received > remaining:
                 f.truncate(upload.offset)
                 raise Invalid("Se han enviado más bytes de los declarados", code="too_many_bytes")
