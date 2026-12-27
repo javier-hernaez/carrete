@@ -10,7 +10,7 @@ los ADR de [`adr/`](adr/).
                                                                    │
   red «edge» (solo para publicar el puerto)                        │
   ┌────────────────────────────────────────────────────────────── app ─────┐
-  │ red «internal» (internal: true → sin salida a internet)                 │
+  │ red «internal» (sin salida a internet ni al propio equipo)              │
   │                                                                          │
   │   app      FastAPI + web estática. Migra al arrancar.     /data (rw)     │
   │   worker   cola de tareas; sin red exterior.              /data (rw)     │
@@ -21,7 +21,7 @@ los ADR de [`adr/`](adr/).
 
 - `app` y `worker` usan la misma imagen; cambia la orden (`carrete serve` / `carrete worker`).
 - Todos corren sin privilegios (el usuario dueño de las carpetas del equipo), con sistema de ficheros de
-  solo lectura, sin capacidades, `no-new-privileges` y límites de memoria y CPU.
+  solo lectura, sin capacidades, `no-new-privileges` y límites de memoria, CPU, procesos y registros.
 - `db` necesita cinco capacidades para su script de arranque (cambiar de usuario y de dueño a sus
   ficheros); el resto se quitan.
 

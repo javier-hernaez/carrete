@@ -75,6 +75,7 @@ def cmd_serve(_: argparse.Namespace) -> None:
         date_header=True,
         log_config=None,
         timeout_graceful_shutdown=25,
+        limit_concurrency=1000,  # muy por encima de lo normal: que una avalancha no agote la memoria
     )
 
 

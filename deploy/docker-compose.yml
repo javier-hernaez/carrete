@@ -9,7 +9,15 @@
 # Detalles, actualización, vuelta atrás y restauración: docs/operacion.md
 name: carrete
 
+x-limits: &limits
+  # Que ninguno pueda agotar los procesos ni llenar el disco del equipo a base de registros.
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
 x-hardening: &hardening
+  <<: *limits
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -54,6 +62,7 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
+    <<: *limits
     shm_size: 128m
     mem_limit: 512m
     cpus: 1.0
@@ -137,11 +146,14 @@ services:
     labels: *watchtower
 
 networks:
-  # Sin salida a internet: db, worker y backup solo se ven entre sí y con app.
+  # Sin salida a internet ni al propio equipo: db, worker y backup solo se ven entre sí y con app.
   internal:
     internal: true
-  # Solo para publicar el puerto de app en 127.0.0.1.
-  edge: {}
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
+  # Solo para publicar el puerto de app en 127.0.0.1. Sin traducir direcciones, a lo que salga de aquí nadie le
+  # puede contestar: app no necesita internet, y quien se colara en ella tampoco lo tendría.
+  edge:
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }
 
 volumes:
   pgdata: {}
