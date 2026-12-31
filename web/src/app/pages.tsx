@@ -36,6 +36,7 @@ const GROUPS: { title: string; items: MoreItem[] }[] = [
     items: [
       { label: "more.space", icon: "people", to: "/espacio" },
       { label: "more.activity", icon: "activity", to: "/actividad" },
+      { label: "more.year", icon: "calendar", to: "/resumen" },
       { label: "more.stats", icon: "stats", to: "/estadisticas" },
       { label: "more.export", icon: "export", to: "/exportar" },
     ],

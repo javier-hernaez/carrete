@@ -108,6 +108,9 @@ def purge_trash(session: Session, payload: dict[str, Any]) -> None:
     while purge_expired_trash(session, storage):
         session.flush()
     purge_unreferenced_blobs(session, storage)
+    from app.services.years import drop_outdated
+
+    drop_outdated(session, storage)
 
 
 @handler("storage_report")
@@ -269,3 +272,50 @@ def import_zip_retry(session: Session, payload: dict[str, Any]) -> bool:
     record.error = None
     record.finished_at = None
     return True
+
+
+@handler("build_year")
+def build_year(session: Session, payload: dict[str, Any]) -> None:
+    """Elige las fotos de un año y monta su vídeo."""
+    import uuid
+
+    from app.services.years import build
+    from app.storage.files import Storage
+
+    storage = _storage()
+    assert isinstance(storage, Storage)
+    build(session, storage, uuid.UUID(payload["review_id"]))
+
+
+@on_final_failure("build_year")
+def build_year_failed(session: Session, payload: dict[str, Any], error: str) -> None:
+    import uuid
+
+    from app.db.models import YearReview
+
+    review = session.get(YearReview, uuid.UUID(payload["review_id"]))
+    if review is not None and review.state != "ready":
+        review.state = "failed"
+        review.error = error[:500]
+
+
+@before_retry("build_year")
+def build_year_retry(session: Session, payload: dict[str, Any]) -> bool:
+    import uuid
+
+    from app.db.models import YearReview
+
+    review = session.get(YearReview, uuid.UUID(payload["review_id"]))
+    if review is None or review.state != "failed":
+        return False
+    review.state = "queued"
+    review.error = None
+    return True
+
+
+@handler("offer_years")
+def offer_years(session: Session, payload: dict[str, Any]) -> None:
+    """A final de año, el resumen ya está hecho cuando alguien entra a mirarlo."""
+    from app.services.years import offer
+
+    offer(session)

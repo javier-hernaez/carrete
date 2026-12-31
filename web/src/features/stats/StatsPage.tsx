@@ -68,6 +68,11 @@ export function StatsPage() {
                 }`,
               }))}
             />
+            <p className={styles.note}>
+              <Link to={`/resumen/${s.years[s.years.length - 1]?.year ?? ""}`}>
+                Resumen de {s.years[s.years.length - 1]?.year}, con su vídeo
+              </Link>
+            </p>
           </Card>
           <Card title="Quién las ha subido">
             <Bars

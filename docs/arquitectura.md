@@ -91,6 +91,7 @@ CARRETE_ROOT/
     derivatives/      miniaturas, vistas previas      db/horarias, diarias, mensuales
     uploads/          subidas a medias (48 h)         manifests/<espacio>/AAAA-MM-DD.jsonl
     exports/          ZIP (7 días)                    config/          compose y nombres de variables
+    years/            vídeos del resumen del año
     library/          biblioteca en disco
     db-premigracion/  volcados antes de migrar
 ```

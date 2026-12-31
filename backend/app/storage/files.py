@@ -5,6 +5,7 @@
   escribir; la única vía de borrado es la purga.
 - ``derivatives/<sha256>/``: miniaturas y vistas previas. Se pueden borrar y regenerar siempre.
 - ``uploads/``: subidas a medias. ``exports/`` y ``library/``: exportaciones y biblioteca en disco.
+- ``years/<id>.mp4``: vídeos del resumen del año. También se pueden borrar y volver a hacer.
 """
 
 from __future__ import annotations
@@ -40,6 +41,10 @@ class Storage:
     @property
     def library(self) -> Path:
         return self.root / "library"
+
+    @property
+    def years(self) -> Path:
+        return self.root / "years"
 
     def original_path(self, sha256: str, ext: str) -> Path:
         _check_sha(sha256)

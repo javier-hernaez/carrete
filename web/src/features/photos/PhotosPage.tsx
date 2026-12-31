@@ -27,6 +27,7 @@ import { ViewerActions } from "./ViewerActions";
 import { ViewPanel } from "./ViewPanel";
 import { RandomPick } from "./RandomPick";
 import { useRandomPick } from "./random";
+import { YearCard } from "../year/YearCard";
 import { TagFilter } from "../tags/TagFilter";
 import { useTags } from "../tags/tags";
 
@@ -135,6 +136,7 @@ function SpaceTimeline({ spaceId, editor }: { spaceId: string; editor: boolean }
           onChange={(next) => setParams(withTags(params, next), { replace: true })}
         />
       </div>
+      {unfiltered && <YearCard spaceId={spaceId} />}
       {unfiltered && memories.data && hasMemories && (
         <Memories
           data={memories.data}
