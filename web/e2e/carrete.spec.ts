@@ -370,8 +370,8 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   expect(download.suggestedFilename()).toBe("Pareja.zip");
 
   // Resumen del año: se encarga, el worker monta el vídeo y se puede descargar
-  const year = new Date().getFullYear();
-  await page.goto(`/resumen/${year}`);
+  await page.goto("/estadisticas");
+  await page.getByRole("link", { name: /^Resumen de/ }).click();
   await page.getByRole("button", { name: "Hacer el vídeo" }).click();
   await expect(page.getByRole("link", { name: "Descargar el vídeo" })).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("region", { name: "Mes a mes" })).toBeVisible();

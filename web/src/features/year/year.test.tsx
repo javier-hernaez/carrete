@@ -51,7 +51,7 @@ describe("resumen del año", () => {
       "href",
       "/?de=2026-10-01&a=2026-10-31",
     );
-    expect(screen.getByRole("img", { name: "Enero: ninguna" })).toBeInTheDocument();
+    expect(screen.getByText("Enero: ninguna")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "24 de octubre" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Descargar el vídeo" })).toHaveAttribute("download");
   });

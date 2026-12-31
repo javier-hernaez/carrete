@@ -215,12 +215,19 @@ function Months({ review }: { review: YearReview }) {
           const last = new Date(Date.UTC(review.year, month, 0)).getUTCDate();
           const column = (
             <>
-              <span className={styles.count}>{count > 0 ? number(count) : ""}</span>
+              <span className="visually-hidden">
+                {name}: {count > 0 ? number(count) : "ninguna"}
+              </span>
+              <span className={styles.count} aria-hidden="true">
+                {count > 0 ? number(count) : ""}
+              </span>
               <span
                 className={styles.column}
                 style={{ height: count > 0 ? `${Math.max(3, (count / max) * 100)}px` : "1px" }}
               />
-              <span className={styles.month}>{name.slice(0, 3).toLowerCase()}</span>
+              <span className={styles.month} aria-hidden="true">
+                {name.slice(0, 3).toLowerCase()}
+              </span>
             </>
           );
           return (
@@ -228,15 +235,12 @@ function Months({ review }: { review: YearReview }) {
               {count > 0 ? (
                 <Link
                   to={`/?de=${review.year}-${two}-01&a=${review.year}-${two}-${last}`}
-                  aria-label={`${name}: ${number(count)}`}
                   title={`${name}: ${number(count)}`}
                 >
                   {column}
                 </Link>
               ) : (
-                <span className={styles.none} aria-label={`${name}: ninguna`} role="img">
-                  {column}
-                </span>
+                <span className={styles.none}>{column}</span>
               )}
             </li>
           );
