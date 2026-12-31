@@ -196,7 +196,10 @@ function Video({
           )}
         </div>
         {video?.available && (
-          <p className={styles.note}>Va sin música: ponla en la aplicación donde lo compartas.</p>
+          <p className={styles.note}>
+            Va sin música: ponla en la aplicación donde lo compartas. Los cortes van a 120 pulsaciones por
+            minuto, así que una canción a ese ritmo cuadra sola.
+          </p>
         )}
       </div>
     </section>

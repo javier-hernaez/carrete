@@ -1,4 +1,4 @@
-"""Resumen de un año: cuánto se fotografió, cuándo, y un vídeo corto con lo mejor.
+"""Resumen de un año: cuánto se fotografió, cuándo, y un vídeo corto que lo cuenta con lo mejor.
 
 «Lo mejor» se decide con lo que la gente ya ha dicho (favoritas, comentarios, álbumes, revisión) y, a
 igualdad, con la nitidez y la luz de la foto. Se reparte por meses, días y horas para que un viaje con
@@ -13,6 +13,7 @@ import math
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from app.db.models import Album, AlbumAsset, Asset, AssetComment, Blob, Space, U
 from app.ids import uuid7
 from app.jobs import queue
 from app.media import reel
+from app.media.motion import FPS, number
 from app.media.process import _vips, hamming
 from app.media.rotate import rotated
 from app.services.assets import DOUBTFUL_SOURCES
@@ -33,12 +35,20 @@ from app.storage.files import Storage
 
 log = logging.getLogger(__name__)
 
-PHOTOS = 24
-PHOTOS_MAX = 36
+PHOTOS = 20
+PHOTOS_MAX = 28
 CLIPS = 4
+WALL = 144  # miniaturas del muro
+SHEET = 28  # y de la hoja de contactos
 CLIP_MIN_MS = 2000
+CLIP_BEATS = 5
 SAME_SCENE = 12  # distancia entre huellas: por debajo son casi la misma foto
 OFFER_FROM = 30  # con menos fotos en el año no se prepara solo
+# Con menos, la cifra no dice nada y se salta.
+MONTHS_FROM = 3
+HOURS_FROM = 30
+BUSIEST_FROM = 8
+ALBUMS_FROM = 2
 
 MONTHS = (
     "Enero",
@@ -80,7 +90,7 @@ def figures(db: Session, space_id: uuid.UUID, year: int) -> dict[str, Any]:
         months[when.month] += p + v
     busiest = max(days, key=lambda r: r[1] + r[2], default=None)
     albums = db.execute(
-        select(Album.id, Album.name, func.count(), func.min(Asset.taken_at_local))
+        select(Album.id, Album.name, func.count(), videos, func.min(Asset.taken_at_local))
         .join(AlbumAsset, AlbumAsset.album_id == Album.id)
         .join(Asset, Asset.id == AlbumAsset.asset_id)
         .where(mine, Album.space_id == space_id)
@@ -100,8 +110,15 @@ def figures(db: Session, space_id: uuid.UUID, year: int) -> dict[str, Any]:
         "videos": sum(v for _, _, v in days),
         "days": len(days),
         "months": [{"month": m, "count": months[m]} for m in range(1, 13)],
-        "busiest": {"day": busiest[0], "count": busiest[1] + busiest[2]} if busiest else None,
-        "albums": [{"id": i, "name": n, "count": int(c)} for i, n, c, _ in albums],
+        "busiest": {
+            "day": busiest[0],
+            "count": busiest[1] + busiest[2],
+            "photos": busiest[1],
+            "videos": busiest[2],
+        }
+        if busiest
+        else None,
+        "albums": [{"id": i, "name": n, "count": int(c), "videos": int(v)} for i, n, c, v, _ in albums],
         "people": [{"name": n, "count": int(c)} for n, c in people],
     }
 
@@ -321,9 +338,12 @@ def build(db: Session, storage: Storage, review_id: uuid.UUID) -> None:
     space = db.get(Space, review.space_id)
     assert space is not None
     figs = figures(db, review.space_id, review.year)
-    scenes = storyboard(
-        review.year, space.name, figs, chosen, previews, clips, _album_names(db, review, chosen)
+    thumbs = {a.id: rotated(storage.derivative_dir(b.sha256) / "thumb.webp", a.rotation) for a, b in usable}
+    names, covers = _album_names(db, review, chosen)
+    look = Look(
+        thumbs={i: p for i, p in thumbs.items() if p.is_file()}, previews=previews, clips=clips, covers=covers
     )
+    scenes = storyboard(review.year, space.name, figs, [a for a, _ in usable], chosen, look, names)
     picks, total = [str(a.id) for a in chosen], figs["photos"] + figs["videos"]
     db.commit()  # montar tarda: sin transacción abierta mientras tanto
     duration = reel.render(scenes, video_path(storage, review))
@@ -336,59 +356,191 @@ def build(db: Session, storage: Storage, review_id: uuid.UUID) -> None:
     log.info("Resumen del año", extra={"year": review.year, "items": len(picks), "duration_ms": duration})
 
 
-def _album_names(db: Session, review: YearReview, chosen: Sequence[Asset]) -> dict[int, list[str]]:
-    """Los álbumes de los que sale lo elegido de cada mes."""
+def _album_names(
+    db: Session, review: YearReview, chosen: Sequence[Asset]
+) -> tuple[dict[int, list[str]], dict[uuid.UUID, uuid.UUID]]:
+    """Los álbumes de los que sale lo elegido de cada mes, y una foto elegida de cada álbum."""
     months = {a.id: a.taken_at_local.month for a in chosen}
     names: dict[int, list[str]] = defaultdict(list)
-    for asset_id, name in db.execute(
-        select(AlbumAsset.asset_id, Album.name)
+    covers: dict[uuid.UUID, uuid.UUID] = {}
+    for asset_id, album_id, name in db.execute(
+        select(AlbumAsset.asset_id, Album.id, Album.name)
         .join(Album, Album.id == AlbumAsset.album_id)
         .where(Album.space_id == review.space_id, AlbumAsset.asset_id.in_(list(months)))
-        .order_by(Album.created_at)
+        .order_by(Album.created_at, AlbumAsset.asset_id)
     ):
+        covers.setdefault(album_id, asset_id)
         if name not in names[months[asset_id]]:
             names[months[asset_id]].append(name)
-    return names
+    return names, covers
+
+
+# --- Guion -----------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Look:
+    """Dónde está en el disco lo que se enseña."""
+
+    thumbs: dict[uuid.UUID, Path]
+    previews: dict[uuid.UUID, Path]
+    clips: dict[uuid.UUID, Path]
+    covers: dict[uuid.UUID, uuid.UUID]
+
+
+def plural(n: int, one: str, many: str) -> str:
+    return f"{number(n)} {one if n == 1 else many}"
 
 
 def count_text(photos: int, videos: int) -> str:
-    parts = []
-    if photos:
-        parts.append(f"{photos} {'foto' if photos == 1 else 'fotos'}")
-    if videos:
-        parts.append(f"{videos} {'vídeo' if videos == 1 else 'vídeos'}")
-    return " y ".join(parts)
+    parts = [(photos, "foto", "fotos"), (videos, "vídeo", "vídeos")]
+    return " y ".join(plural(*part) for part in parts if part[0])
+
+
+def day_text(day: date) -> str:
+    return f"{day.day} de {MONTHS[day.month - 1].lower()}"
+
+
+def hour_text(hour: int) -> tuple[str, str]:
+    """(«7», «de la tarde»)."""
+    if hour < 6:
+        part = "de la madrugada"
+    elif hour < 12:
+        part = "de la mañana"
+    elif hour == 12:
+        part = "del mediodía"
+    else:
+        part = "de la tarde" if hour < 21 else "de la noche"
+    return str(hour % 12 or 12), part
+
+
+def sample(items: Sequence[Any], wanted: int) -> list[Any]:
+    """``wanted`` elementos repartidos por toda la lista, en su orden."""
+    if len(items) <= wanted:
+        return list(items)
+    return [items[i * len(items) // wanted] for i in range(wanted)]
 
 
 def storyboard(
     year: int,
     space: str,
     figs: dict[str, Any],
+    everything: Sequence[Asset],
     chosen: Sequence[Asset],
-    previews: dict[uuid.UUID, Path],
-    clips: dict[uuid.UUID, Path],
+    look: Look,
     albums: dict[int, list[str]],
 ) -> list[reel.Scene]:
-    """Portada, cada mes con su rótulo y sus fotos, y las cifras al final."""
-    scenes: list[reel.Scene] = [reel.Card(str(year), (space,), accent=True)]
-    for month in sorted({a.taken_at_local.month for a in chosen}):
-        scenes.append(reel.Card(MONTHS[month - 1], tuple(albums.get(month, [])[:3])))
-        waiting: Path | None = None  # una apaisada que espera pareja
-        for asset in (a for a in chosen if a.taken_at_local.month == month):
-            if asset.id in clips:
-                long = (asset.duration_ms or 0) / 1000
-                seconds = min(reel.CLIP_SECONDS, long)
-                scenes.append(reel.Clip(clips[asset.id], max(0.0, (long - seconds) / 3), seconds))
-            elif (asset.width or 1) <= (asset.height or 1):
-                scenes.append(reel.Stills((previews[asset.id],)))
-            elif waiting is None:
-                waiting = previews[asset.id]
-            else:
-                scenes.append(reel.Stills((waiting, previews[asset.id])))
-                waiting = None
-        if waiting is not None:
-            scenes.append(reel.Stills((waiting,)))
-    days = figs["days"]
-    last = (f"en {days} días distintos" if days > 1 else "en un solo día",)
-    scenes.append(reel.Card(count_text(figs["photos"], figs["videos"]), last, accent=True))
+    """Portada, cuántas, los meses con sus fotos y, entre medias, lo que dicen las cifras."""
+    small = [look.thumbs[a.id] for a in everything if a.id in look.thumbs]
+    big = [look.previews[a.id] for a in chosen if a.id in look.previews]
+    inside = tuple(sample(big or small, 9))
+    photos, videos, days = figs["photos"], figs["videos"], figs["days"]
+    in_days = f"en {number(days)} días distintos" if days > 1 else "en un solo día"
+    lines = (f"y {plural(videos, 'vídeo', 'vídeos')}", in_days) if photos and videos else (in_days,)
+    noun = plural(photos or videos, *(("foto", "fotos") if photos else ("vídeo", "vídeos"))).split(" ", 1)[1]
+    scenes: list[reel.Scene] = [
+        reel.Opening(year, space, inside),
+        reel.Count(photos or videos, noun, lines, tuple(sample(small, WALL))),
+    ]
+    counts = tuple(m["count"] for m in figs["months"])
+    facts: list[tuple[str, str]] = []
+    if sum(c > 0 for c in counts) >= MONTHS_FROM:
+        scenes.append(reel.Months(counts, MONTHS))
+        facts.append((MONTHS[counts.index(max(counts))], "el mes con más fotos"))
+
+    busiest = figs["busiest"]
+    if busiest and (busiest["count"] < BUSIEST_FROM or days < 2):
+        busiest = None
+    if busiest:
+        facts.append((day_text(busiest["day"]), "el día con más fotos"))
+    hours = _hours(everything)
+    if hours:
+        hour, part = hour_text(hours.index(max(hours)))
+        facts.append((f"{'La' if hour == '1' else 'Las'} {hour} {part}", "la hora con más fotos"))
+
+    months = sorted({a.taken_at_local.month for a in chosen})
+    for n, month in enumerate(months):
+        if hours and n == len(months) // 2:
+            scenes.append(reel.Hours(tuple(hours), hour, part))
+        scenes += _month(month, [a for a in chosen if a.taken_at_local.month == month], look, albums)
+        if busiest and busiest["day"].month == month:
+            scenes += _busiest(busiest, everything, chosen, look)
+
+    top = sorted(figs["albums"], key=lambda a: a["count"], reverse=True)[:5]
+    if len(top) >= ALBUMS_FROM:
+        rows = [
+            reel.Album(
+                a["name"],
+                count_text(a["count"] - a["videos"], a["videos"]),
+                look.thumbs.get(look.covers.get(a["id"], a["id"])),
+            )
+            for a in top
+        ]
+        scenes.append(reel.Albums(tuple(rows)))
+        facts.append((top[0]["name"], "el álbum más grande"))
+    totals = [(photos, "foto", "fotos"), (videos, "vídeo", "vídeos"), (days, "día", "días")]
+    shown = tuple((number(n), one if n == 1 else many) for n, one, many in totals if n)
+    scenes.append(reel.Closing(year, space, shown, tuple(facts), inside))
     return scenes
+
+
+def _hours(everything: Sequence[Asset]) -> list[int]:
+    """Cuántas a cada hora, si hay bastantes con la hora segura."""
+    sure = [a.taken_at_local.hour for a in everything if a.taken_at_source not in DOUBTFUL_SOURCES]
+    counts = Counter(sure)
+    return [counts[h] for h in range(24)] if len(sure) >= HOURS_FROM else []
+
+
+def _month(month: int, chosen: Sequence[Asset], look: Look, albums: dict[int, list[str]]) -> list[reel.Scene]:
+    """Las del mes, en orden: las verticales de una en una y las apaisadas de dos en dos."""
+    shots: list[tuple[tuple[Path, ...] | reel.Clip, int, date, date]] = []
+    waiting: Asset | None = None  # una apaisada que espera pareja
+    for asset in chosen:
+        day = asset.taken_at_local.date()
+        if asset.id in look.clips:
+            long = (asset.duration_ms or 0) / 1000
+            beats = min(CLIP_BEATS, int(long * FPS / reel.BEAT))
+            start = max(0.0, (long - beats * reel.BEAT / FPS) / 3)
+            shots.append((reel.Clip(look.clips[asset.id], start), beats, day, day))
+        elif (asset.width or 1) <= (asset.height or 1):
+            shots.append(((look.previews[asset.id],), 2, day, day))
+        elif waiting is None:
+            waiting = asset
+        else:
+            pair = (look.previews[waiting.id], look.previews[asset.id])
+            shots.append((pair, 3, waiting.taken_at_local.date(), day))
+            waiting = None
+    if waiting is not None:
+        day = waiting.taken_at_local.date()
+        shots.append(((look.previews[waiting.id],), 2, day, day))
+    # Una apaisada que esperó no puede salir detrás de lo que vino después: se ven las fechas.
+    shots.sort(key=lambda shot: shot[2])
+    chapter = reel.Chapter(MONTHS[month - 1], tuple(albums.get(month, [])[:2]))
+    return [
+        reel.Shot(
+            media,
+            beats,
+            day_text(first) if first == last else f"{first.day} y {day_text(last)}",
+            chapter if n == 0 else None,
+        )
+        for n, (media, beats, first, last) in enumerate(shots)
+    ]
+
+
+def _busiest(
+    busiest: dict[str, Any], everything: Sequence[Asset], chosen: Sequence[Asset], look: Look
+) -> list[reel.Scene]:
+    """La hoja de contactos de ese día, con la mejor rodeada (tiene que caber en la muestra)."""
+    picked = {a.id for a in chosen}
+    of_day = [a for a in everything if a.taken_at_local.date() == busiest["day"] and a.id in look.thumbs]
+    shown = sample(of_day, SHEET)
+    best = next((a for a in of_day if a.id in picked and a.kind == "photo"), None)
+    if best is not None and best not in shown:
+        near = min(range(len(shown)), key=lambda i: abs(shown[i].taken_at_local - best.taken_at_local))
+        shown[near] = best
+    if len(shown) < 4:  # el resto no se puede enseñar: capturas, o sin miniatura todavía
+        return []
+    count = count_text(busiest["photos"], busiest["videos"])
+    marked = shown.index(best) if best is not None else len(shown) // 2
+    paths = tuple(look.thumbs[a.id] for a in shown)
+    return [reel.Busiest(day_text(busiest["day"]), count, paths, marked)]
