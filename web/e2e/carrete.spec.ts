@@ -107,7 +107,13 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
     { name: "IMG-20230416-WA0002.jpg", seed: 2, height: 1280 },
     { name: "IMG-20230416-WA0003.jpg", seed: 3, height: 1280 },
   ]);
-  await page.getByLabel("Elegir fotos y vídeos").setInputFiles(files);
+  // El consejo de juntarlas en una carpeta sale antes, y desde él se abre de verdad el selector
+  await page.getByRole("button", { name: "Elegir fotos y vídeos" }).click();
+  await expect(page.getByRole("dialog", { name: "¿Vas a subir muchas?" })).toBeVisible();
+  await expectAccessible(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Seguir con fotos sueltas" }).click();
+  await (await chooser).setFiles(files);
   await expect(page.getByText("3 subidas, 0 ya estaban, 0 errores")).toBeVisible({ timeout: 90_000 });
   // Volver a subir lo mismo no duplica nada
   await page.getByLabel("Elegir fotos y vídeos").setInputFiles(files.slice(0, 1));
