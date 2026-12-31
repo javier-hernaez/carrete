@@ -313,6 +313,17 @@ def build_year_retry(session: Session, payload: dict[str, Any]) -> bool:
     return True
 
 
+@handler("repair_derivatives")
+def repair_derivatives(session: Session, payload: dict[str, Any]) -> None:
+    """Miniaturas y vistas previas que un apagón dejó vacías: se rehacen desde el original."""
+    from app.media.process import repair
+    from app.storage.files import Storage
+
+    storage = _storage()
+    assert isinstance(storage, Storage)
+    repair(session, storage)
+
+
 @handler("offer_years")
 def offer_years(session: Session, payload: dict[str, Any]) -> None:
     """A final de año, el resumen ya está hecho cuando alguien entra a mirarlo."""

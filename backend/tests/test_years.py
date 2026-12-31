@@ -13,7 +13,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.db.models import Asset, Job, YearReview
+from app.db.models import Asset, Blob, Job, YearReview
 from app.jobs.worker import Worker
 from app.media import reel
 from app.services import years
@@ -258,6 +258,41 @@ def test_a_broken_build_is_marked_and_can_be_retried(
         assert tasks.build_year_retry(db, payload) is False
 
 
+def test_an_empty_preview_does_not_stop_the_video_and_gets_repaired(
+    owner: Person, worker: Worker, tmp_path: Path, media_settings: Settings, sessions: sessionmaker[Session]
+) -> None:
+    from app.media.process import repair
+
+    space = owner.spaces["Pareja"]
+    ids = fill(owner, space, tmp_path)
+    clip = upload(owner, space, make_video(tmp_path / "clip.mp4", codec="mpeg4"))
+    drain(worker)
+    storage = Storage(media_settings.data_dir)
+    with sessions() as db:
+        folders = {
+            str(asset): storage.derivative_dir(sha)
+            for asset, sha in db.execute(select(Asset.id, Blob.sha256).join(Blob, Blob.id == Asset.blob_id))
+        }
+    for folder in (folders[ids[0]], folders[clip]):  # como los deja un apagón
+        for path in folder.iterdir():
+            path.write_bytes(b"")
+
+    url = f"/api/v1/spaces/{space}/years/2026"
+    owner.post(f"{url}/video", json={})
+    drain(worker)
+    body = owner.get(url).json()
+    assert body["video"]["state"] == "ready"
+    assert ids[0] not in [p["id"] for p in body["picks"]]
+
+    with sessions() as db:
+        before = db.get(Asset, uuid.UUID(ids[0])).updated_at  # type: ignore[union-attr]
+        assert repair(db, storage) == 2
+        assert repair(db, storage) == 0
+        assert db.get(Asset, uuid.UUID(ids[0])).updated_at == before  # type: ignore[union-attr]
+    assert (folders[ids[0]] / "thumb.webp").read_bytes()[:4] == b"RIFF"
+    assert (folders[clip] / "video.mp4").stat().st_size > 0
+
+
 def test_offered_at_the_end_of_the_year(
     owner: Person,
     worker: Worker,
@@ -273,4 +308,6 @@ def test_offered_at_the_end_of_the_year(
         assert years.offer(db, date(2026, 11, 20)) == 0
         assert years.offer(db, date(2026, 12, 20)) == 1
         assert years.offer(db, date(2026, 12, 21)) == 0
+        db.scalars(select(YearReview)).one().state = "failed"
+        assert years.offer(db, date(2026, 12, 21)) == 1  # si falló, al día siguiente se intenta otra vez
         assert db.scalars(select(YearReview)).one().year == 2026

@@ -25,12 +25,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Asset, Blob
 from app.media import dates, sniff
 from app.media.thumbhash import encode_b64, rgba_to_thumbhash
-from app.storage.files import Storage
+from app.storage.files import Storage, flush_dir
 
 log = logging.getLogger(__name__)
 
@@ -361,9 +362,8 @@ def process_asset(db: Session, storage: Storage, asset_id: uuid.UUID) -> None:
 
     if asset.kind == "video":
         info = video_info(probe_video(source), blob.ext)
-        if out_dir.joinpath("thumb.webp").exists() and (
-            out_dir.joinpath("video.mp4").exists() or (info.container, info.codec) in PLAYABLE
-        ):
+        playable = (info.container, info.codec) in PLAYABLE
+        if not damaged(out_dir, video=not playable):
             from app.media import cache
 
             thash, dhash, has_video = cache.read(out_dir)
@@ -392,6 +392,7 @@ def process_asset(db: Session, storage: Storage, asset_id: uuid.UUID) -> None:
     from app.media import cache
 
     cache.write(out_dir, thash, dhash, asset.has_preview_video)
+    flush_dir(out_dir)
     asset.thumbhash = thash
     if asset.rotation:  # al procesarla otra vez, sigue como la dejaron
         from app.media import rotate
@@ -448,6 +449,46 @@ def process_asset(db: Session, storage: Storage, asset_id: uuid.UUID) -> None:
     from app.services.duplicates import detect_for
 
     detect_for(db, asset, get_settings().duplicate_distance)
+
+
+def damaged(folder: Path, *, video: bool) -> bool:
+    """Falta algún derivado o está vacío."""
+    names = ["preview.webp", "thumb.webp", "info.json", *(["video.mp4"] if video else [])]
+    paths = [folder / name for name in names]
+    return not all(p.is_file() and p.stat().st_size > 0 for p in paths)
+
+
+def repair(db: Session, storage: Storage) -> int:
+    """Rehace desde el original los derivados que falten o estén vacíos. De la ficha no toca nada."""
+    done = 0
+    rows = db.execute(
+        select(Asset.kind, Asset.has_preview_video, Blob.sha256, Blob.ext)
+        .join(Blob, Blob.id == Asset.blob_id)
+        .where(Asset.processing_state == "ready")
+        .distinct()
+    ).all()
+    db.commit()  # rehacer un vídeo tarda: sin transacción abierta mientras tanto
+    from app.media import cache
+
+    for kind, has_video, sha256, ext in rows:
+        folder, source = storage.derivative_dir(sha256), storage.original_path(sha256, ext)
+        if not damaged(folder, video=has_video) or not source.is_file():
+            continue
+        try:
+            if kind == "video":
+                made = make_video_derivatives(source, folder, video_info(probe_video(source), ext))
+            else:
+                _, _, thash, dhash = make_image_derivatives(source, folder)
+                made = (thash, dhash, False)
+            cache.write(folder, *made)
+            flush_dir(folder)
+        except Exception:  # uno que no se deja no impide rehacer los demás
+            log.exception("No se pudo rehacer un derivado", extra={"sha256": sha256})
+            continue
+        done += 1
+    if done:
+        log.warning("Derivados rehechos", extra={"items": done})
+    return done
 
 
 def environment_ready() -> list[str]:

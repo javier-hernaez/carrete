@@ -11,6 +11,23 @@ val versionCodeEnv = System.getenv("CARRETE_APK_VERSION_CODE")?.toIntOrNull() ?:
 val versionNameEnv = System.getenv("CARRETE_APK_VERSION_NAME") ?: "0.1.0"
 val keystorePath = System.getenv("CARRETE_KEYSTORE")
 
+// El Android que usan las pruebas de pantallas (@Config de ScreensTest). Robolectric lo bajaría por su cuenta en mitad
+// de las pruebas, sin reintentos: así lo baja Gradle, que reintenta y lo guarda.
+// Una configuración por versión: dentro de la misma, Gradle se quedaría solo con la más nueva.
+val robolectricAndroid = listOf(
+    "9-robolectric-4913185-2-i7", // 28
+    "14-robolectric-10818077-i7", // 34
+    "15-robolectric-12650502-i7", // la que usa Robolectric para leer los recursos, sea cual sea la de la prueba
+).map { version ->
+    configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$version"))
+        .apply { isTransitive = false }
+}
+val robolectricDir = layout.buildDirectory.dir("robolectric")
+val copyRobolectricAndroid by tasks.registering(Copy::class) {
+    from(robolectricAndroid)
+    into(robolectricDir)
+}
+
 android {
     namespace = "app.carrete.android"
     compileSdk = 34
@@ -56,6 +73,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true // para abrir las pantallas de verdad (ScreensTest)
+        unitTests.all {
+            it.dependsOn(copyRobolectricAndroid)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.path)
+        }
     }
     lint {
         abortOnError = true
