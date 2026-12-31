@@ -1,18 +1,25 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import type { AssetItem, DayCount } from "../../api/client";
+import type { AssetItem } from "../../api/client";
 import { dayKey, formatDay } from "./format";
 import { columnsFor, useGridSize } from "./gridSize";
+import {
+  GAP,
+  HEADER,
+  headerRow,
+  mosaicCells,
+  mosaicTarget,
+  ratioOf,
+  squareCells,
+  type GridGroup,
+  type Row,
+} from "./layout";
 import styles from "./photos.module.css";
 import { Scrubber } from "./Scrubber";
 import { Thumb } from "./Thumb";
 import { usePinchSize } from "./usePinchSize";
 import { usePressSelect } from "./usePressSelect";
-
-type Row =
-  | { type: "header"; key: string; day: string; label: string; start: number; count: number }
-  | { type: "cells"; key: string; day: string; start: number; count: number };
 
 export interface GridController {
   /** Lleva la página a la cabecera del día del elemento ``index``. */
@@ -26,7 +33,9 @@ interface GridProps {
    * Cuántos hay cada día. Con esto la cuadrícula ocupa desde el principio su altura total y cada
    * cabecera está en su sitio aunque falte por cargar casi todo. Sin esto, se agrupa lo cargado.
    */
-  days?: readonly DayCount[] | undefined;
+  days?: readonly GridGroup[] | undefined;
+  /** ``mosaic``: cada foto con su forma, sin recortar. Pide todos los elementos cargados. */
+  layout?: "squares" | "mosaic";
   /** Tramo visible (con margen), para cargar lo que falte en él. */
   onRange?: ((from: number, to: number) => void) | undefined;
   hasMore?: boolean;
@@ -46,9 +55,10 @@ interface GridProps {
   controllerRef?: RefObject<GridController | null>;
 }
 
-const HEADER = 46;
 /** Margen alrededor de lo visible que se pide por adelantado: al bajar ya está cargado. */
 const AHEAD = 120;
+/** Desde este lado (en píxeles de la página) la miniatura de 320 se vería borrosa: se usa la vista previa. */
+const LARGE = 340;
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -75,8 +85,8 @@ function useWidth() {
 }
 
 /** Días a partir de lo cargado (cuando no se conocen de antemano). */
-function daysOf(items: ReadonlyArray<AssetItem | undefined>): DayCount[] {
-  const out: DayCount[] = [];
+function daysOf(items: ReadonlyArray<AssetItem | undefined>): GridGroup[] {
+  const out: GridGroup[] = [];
   for (const asset of items) {
     if (!asset) continue;
     const day = dayKey(asset.taken_at);
@@ -94,6 +104,7 @@ function daysOf(items: ReadonlyArray<AssetItem | undefined>): DayCount[] {
 export function Grid({
   items,
   days,
+  layout = "squares",
   onRange,
   hasMore = false,
   loadMore,
@@ -116,33 +127,40 @@ export function Grid({
     replace: (next) => onReplace?.(next),
   });
   usePinchSize(ref);
-  const columns = columnsFor(width, useGridSize());
-  const gap = 2;
-  const cell = (width - gap * (columns - 1)) / columns;
+  const size = useGridSize();
 
   const groups = useMemo(() => days ?? daysOf(items), [days, items]);
+  // En cuadrados el alto no depende de las fotos: las filas no se rehacen al ir llegando.
+  const shapes = layout === "mosaic" ? items : null;
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
+    const columns = columnsFor(width, size);
+    const cell = (width - GAP * (columns - 1)) / columns;
     let index = 0;
-    for (const { day, count } of groups) {
-      out.push({ type: "header", key: `h-${index}`, day, label: formatDay(day), start: index, count });
-      for (let i = 0; i < count; i += columns) {
-        out.push({
-          type: "cells",
-          key: `c-${index + i}`,
-          day,
-          start: index + i,
-          count: Math.min(columns, count - i),
-        });
-      }
-      index += count;
+    for (const group of groups) {
+      if (group.label !== null) out.push(headerRow(group, index, group.label ?? formatDay(group.day)));
+      out.push(
+        ...(shapes
+          ? mosaicCells(
+              group,
+              index,
+              shapes.slice(index, index + group.count).map(ratioOf),
+              width,
+              mosaicTarget(width, size),
+            )
+          : squareCells(group, index, columns, cell)),
+      );
+      index += group.count;
     }
     return out;
-  }, [groups, columns]);
+  }, [groups, shapes, width, size]);
 
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
-    estimateSize: (i) => (rows[i]?.type === "header" ? HEADER : cell + gap),
+    estimateSize: (i) => {
+      const row = rows[i];
+      return row?.type === "cells" ? row.height + GAP : HEADER;
+    },
     overscan: 8,
     scrollMargin: offsetTop,
   });
@@ -153,7 +171,7 @@ export function Grid({
 
   useEffect(() => {
     virtualizer.measure();
-  }, [cell, virtualizer]);
+  }, [rows, virtualizer]);
 
   useEffect(() => {
     if (loadMore && last && hasMore && last.index >= rows.length - 6) loadMore();
@@ -204,7 +222,7 @@ export function Grid({
                 {onSelectDay && ids.length > 0 && (dayActions === "always" || selecting) && (
                   <button type="button" className={styles.dayAction} onClick={() => onSelectDay(ids)}>
                     {ids.every((id) => selected?.has(id)) ? "Quitar" : "Seleccionar"}{" "}
-                    <span className={styles.dayActionRest}>el día</span>
+                    <span className={styles.dayActionRest}>{row.several ? "estos días" : "el día"}</span>
                   </button>
                 )}
               </div>
@@ -218,9 +236,9 @@ export function Grid({
               className={styles.row}
               style={{
                 transform: `translateY(${top}px)`,
-                gridTemplateColumns: `repeat(${columns}, ${cell}px)`,
-                gap,
-                height: cell,
+                gridTemplateColumns: row.columns,
+                gap: GAP,
+                height: row.height,
               }}
             >
               {cells.map((index) => {
@@ -238,6 +256,7 @@ export function Grid({
                     onActivate={() => onOpen(index)}
                     onSelect={onToggle ? (e) => onToggle(index, e) : undefined}
                     index={index}
+                    large={!!shapes && row.height * Math.max(1, ratioOf(asset)) > LARGE}
                   />
                 );
               })}

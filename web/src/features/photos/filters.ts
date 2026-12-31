@@ -55,7 +55,8 @@ export function toApiParams(f: PhotoFilters, extra: Record<string, string> = {})
   if (f.a) p.set("date_to", f.a);
   if (f.dudosa) p.set("doubtful", "true");
   if (f.album) p.set("album_id", f.album);
-  if (f.sinAlbum) p.set("no_album", "true");
+  // Lo que ya está en un álbum está colocado: «sin revisar» no lo incluye, salvo que se pida ese álbum.
+  if (f.sinAlbum || (f.estado === "pendiente" && !f.album)) p.set("no_album", "true");
   if (f.q) p.set("q", f.q);
   for (const tag of f.etiquetas) p.append("tag_id", tag);
   if (f.sinEtiqueta) p.set("no_tag", "true");

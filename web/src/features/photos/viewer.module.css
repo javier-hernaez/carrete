@@ -4,7 +4,8 @@
   z-index: 50;
   display: flex;
   flex-direction: column;
-  background: var(--color-viewer-bg);
+  /* --solid baja al arrastrar la foto hacia abajo: se ve la página a la que se vuelve. */
+  background: color-mix(in srgb, var(--color-viewer-bg) calc(var(--solid, 1) * 100%), transparent);
   color: var(--color-viewer-text);
   /* Siempre oscuro: el foco y los números, con los colores del tema oscuro. */
   --color-focus: #ffd15c;
@@ -92,6 +93,36 @@
   user-select: none;
 }
 
+.strip,
+.slide {
+  position: absolute;
+  inset: 0;
+}
+
+.strip {
+  will-change: transform;
+}
+
+.slide {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+/* 16 px: SLIDE_GAP en useSwipe.ts. */
+.slide[data-side="before"] {
+  transform: translateX(calc(-100% - 16px));
+}
+
+.slide[data-side="after"] {
+  transform: translateX(calc(100% + 16px));
+}
+
+/* Mientras el dedo la mueve va pegada a él; la transición es para el doble toque y la rueda. */
+.media[data-moving] {
+  transition: none;
+}
+
 .media {
   max-width: 100%;
   max-height: 100%;
@@ -148,6 +179,11 @@
 .toolbar,
 .actions {
   transition: opacity var(--duration-normal) var(--ease-out);
+}
+
+.viewer[data-away] .toolbar,
+.viewer[data-away] .actions {
+  opacity: 0;
 }
 
 /* Solo la foto. Con el foco del teclado dentro, los botones se quedan. */

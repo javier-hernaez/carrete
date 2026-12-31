@@ -9,6 +9,10 @@ interface CarreteAndroid {
   pickLimit?: () => number;
   /** Carpeta entera con el selector de Android, sin límite y sin copiar (versiones nuevas). */
   pickFolder?: (spaceId: string) => void;
+  /** Lo mismo, pero directas a un álbum (versiones nuevas). */
+  pickTo?: (what: "photos" | "folder", spaceId: string, albumId: string) => void;
+  /** Carpetas de la galería, cada una a un álbum con su nombre. La app pregunta antes de empezar. */
+  uploadFolders?: (json: string) => void;
   /** Bloqueo con la huella o el PIN del móvil (versiones nuevas). El resultado de `setLock` llega
    * después, con el evento `carrete-lock`: activarlo pide antes la huella y se puede cancelar. */
   lockAvailable?: () => boolean;

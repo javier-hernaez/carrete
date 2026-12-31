@@ -583,7 +583,7 @@ def counters(space_id: uuid.UUID, current: FullAuth, db: DB) -> CountersOut:
     """Lo que falta por hacer: «312 sin revisar», «8 grupos de repetidas»."""
     from sqlalchemy import func
 
-    from app.db.models import Asset, DuplicateGroup
+    from app.db.models import AlbumAsset, Asset, DuplicateGroup
 
     spaces.access(db, current.user, space_id)
     alive = (Asset.space_id == space_id) & Asset.trashed_at.is_(None)
@@ -591,6 +591,12 @@ def counters(space_id: uuid.UUID, current: FullAuth, db: DB) -> CountersOut:
         db.execute(select(Asset.review_state, func.count()).where(alive).group_by(Asset.review_state))
         .tuples()
         .all()
+    )
+    # Lo que ya está en un álbum está colocado: no se cuenta como pendiente (Revisar tampoco lo enseña).
+    pending = db.scalar(
+        select(func.count()).where(
+            alive, Asset.review_state == "pending", Asset.id.not_in(select(AlbumAsset.asset_id))
+        )
     )
     groups = (
         db.scalar(
@@ -604,7 +610,7 @@ def counters(space_id: uuid.UUID, current: FullAuth, db: DB) -> CountersOut:
         db.scalar(select(func.count()).where(Asset.space_id == space_id, Asset.trashed_at.is_not(None))) or 0
     )
     return CountersOut(
-        pending_review=int(by_state.get("pending", 0)),
+        pending_review=int(pending or 0),
         duplicates=int(groups),
         discarded=int(by_state.get("discarded", 0)),
         trash=int(trashed),

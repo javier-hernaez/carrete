@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity(), BridgeHost {
     private lateinit var server: String
     private lateinit var token: String
     private var pickSpace: String? = null
+    private var pickAlbum: String? = null
     private val appLock = AppLock(this)
     private lateinit var lockScreen: View
     private lateinit var offlineScreen: View
@@ -84,11 +85,12 @@ class MainActivity : ComponentActivity(), BridgeHost {
     // Tope del selector según el móvil: pedir más de lo que admite cierra la app (PickLimit).
     private val picker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PickLimit.forThisDevice())) { uris ->
         val space = pickSpace ?: return@registerForActivityResult
+        val album = pickAlbum
         if (uris.isNotEmpty()) {
             Toast.makeText(this, getString(R.string.preparing, uris.size), Toast.LENGTH_SHORT).show()
             lifecycleScope.launch {
                 // Los permisos sobre lo elegido son temporales: la copia termina aunque se salga de la pantalla.
-                val result = withContext(Dispatchers.IO + NonCancellable) { Intake(applicationContext).enqueue(uris, space, null) }
+                val result = withContext(Dispatchers.IO + NonCancellable) { Intake(applicationContext).enqueue(uris, space, album) }
                 Toast.makeText(applicationContext, intakeMessage(applicationContext, result), Toast.LENGTH_LONG).show()
             }
         }
@@ -97,10 +99,11 @@ class MainActivity : ComponentActivity(), BridgeHost {
     // Carpeta entera (y subcarpetas): sin límite de cantidad y sin copiar las fotos al móvil.
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val space = pickSpace ?: return@registerForActivityResult
+        val album = pickAlbum
         tree ?: return@registerForActivityResult
         Toast.makeText(this, R.string.folder_scanning, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO + NonCancellable) { runCatching { Intake(applicationContext).enqueueFolder(tree, space) } }
+            val result = withContext(Dispatchers.IO + NonCancellable) { runCatching { Intake(applicationContext).enqueueFolder(tree, space, album) } }
             val text = result.fold({ intakeMessage(applicationContext, it) }, {
                 Log.w(TAG, "Carpeta ilegible: $tree", it)
                 getString(R.string.folder_error)
@@ -148,6 +151,7 @@ class MainActivity : ComponentActivity(), BridgeHost {
         server = knownServer
         token = knownToken
         pickSpace = savedInstanceState?.getString(STATE_SPACE)
+        pickAlbum = savedInstanceState?.getString(STATE_ALBUM)
         target = savedInstanceState?.getString(STATE_PATH) ?: requestedPath(intent) ?: "/"
 
         web = WebView(this)
@@ -219,6 +223,7 @@ class MainActivity : ComponentActivity(), BridgeHost {
         super.onSaveInstanceState(outState)
         if (!::web.isInitialized) return
         outState.putString(STATE_SPACE, pickSpace)
+        outState.putString(STATE_ALBUM, pickAlbum)
         outState.putString(STATE_PATH, currentPath() ?: target)
     }
 
@@ -448,13 +453,15 @@ class MainActivity : ComponentActivity(), BridgeHost {
 
     override fun onUi(action: () -> Unit) = runOnUiThread { if (!isDestroyed) action() }
 
-    override fun pickPhotos(spaceId: String) {
+    override fun pickPhotos(spaceId: String, albumId: String?) {
         pickSpace = spaceId
+        pickAlbum = albumId
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
 
-    override fun pickFolder(spaceId: String) {
+    override fun pickFolder(spaceId: String, albumId: String?) {
         pickSpace = spaceId
+        pickAlbum = albumId
         folderPicker.launch(null)
     }
 
@@ -515,7 +522,7 @@ class MainActivity : ComponentActivity(), BridgeHost {
             val what = getString(if (request.includeOld) R.string.backup_confirm_all else R.string.backup_confirm_new)
             AlertDialog.Builder(this@MainActivity)
                 .setTitle(R.string.backup_confirm_title)
-                .setMessage(getString(R.string.backup_confirm_text, what, folders.joinToString(", ") { "«${if (it.name == Gallery.CAMERA) "Cámara" else it.name}»" }, space.name))
+                .setMessage(getString(R.string.backup_confirm_text, what, folders.joinToString(", ") { "«${it.label}»" }, space.name))
                 .setPositiveButton(R.string.backup_confirm_yes) { _, _ ->
                     lifecycleScope.launch {
                         withContext(Dispatchers.IO) {
@@ -527,6 +534,46 @@ class MainActivity : ComponentActivity(), BridgeHost {
                 .setNegativeButton(android.R.string.cancel) { _, _ -> notifyWeb("carrete-copia") }
                 .setOnCancelListener { notifyWeb("carrete-copia") }
                 .show()
+        }
+    }
+
+    /** Como con la copia automática: la web lo pide, y aquí se confirma sabiendo qué carpetas y a dónde. */
+    override fun uploadFolders(spaceId: String, folders: Set<String>) {
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                runCatching {
+                    val space = CarreteApi(server, token).spaces().first.firstOrNull { it.id == spaceId }
+                    space to Gallery.folders(applicationContext).filter { it.id in folders }
+                }
+            }
+            val (space, chosen) = found.getOrNull() ?: (null to emptyList())
+            if (space == null || chosen.isEmpty()) {
+                Toast.makeText(this@MainActivity, R.string.error_network, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val names = chosen.joinToString("\n") { "· ${it.label} (${it.count})" }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(resources.getQuantityString(R.plurals.folders_confirm_title, chosen.size, chosen.size))
+                .setMessage(getString(R.string.folders_confirm_text, names, space.name))
+                .setPositiveButton(R.string.folders_confirm_yes) { _, _ -> enqueueFolders(space.id, chosen) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun enqueueFolders(spaceId: String, folders: List<GalleryFolder>) {
+        Toast.makeText(this, getString(R.string.preparing, folders.sumOf { it.count }), Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            // Termina aunque se salga de la pantalla: a medias, faltarían carpetas sin que nadie lo supiera.
+            val result = withContext(Dispatchers.IO + NonCancellable) {
+                runCatching { Intake(applicationContext).enqueueGallery(folders, spaceId, CarreteApi(server, token)) }
+            }
+            val text = result.fold({ intakeMessage(applicationContext, it) }, {
+                Log.w(TAG, "No se pudieron preparar las carpetas", it)
+                getString(R.string.error_network)
+            })
+            Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+            notifyWeb("carrete-albumes")
         }
     }
 
@@ -649,11 +696,13 @@ class MainActivity : ComponentActivity(), BridgeHost {
         private const val BACK_WAIT_MS = 500L
         private const val STATE_PATH = "ruta"
         private const val STATE_SPACE = "espacio"
+        private const val STATE_ALBUM = "album"
         const val BACKUP_PATH = "/ajustes#copia-automatica"
-        private val PATHS = setOf("/", "/subir", "/revisar", BACKUP_PATH)
+        private val PATHS = setOf("/", "/subir", "/revisar", "/albumes", BACKUP_PATH)
+        private val ALBUM = Regex("/albumes/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
         /** La pantalla que pide un aviso o un atajo. Otra app también puede abrir esta: solo valen las conocidas. */
-        fun allowedPath(path: String?): String? = path?.takeIf { it in PATHS }
+        fun allowedPath(path: String?): String? = path?.takeIf { it in PATHS || ALBUM.matches(it) }
 
         private fun requestedPath(intent: Intent?): String? = allowedPath(intent?.getStringExtra(EXTRA_PATH))
     }

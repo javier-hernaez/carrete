@@ -15,9 +15,13 @@ export function AlbumPicker({
   count,
   onPick,
   onClose,
+  title = count === 1 ? "Añadir a un álbum" : `Añadir ${count} a un álbum`,
+  createLabel = "Crear y añadir",
 }: {
   spaceId: string;
   count: number;
+  title?: string;
+  createLabel?: string;
   onPick: (album: Album) => void;
   onClose: () => void;
 }) {
@@ -36,7 +40,7 @@ export function AlbumPicker({
     onPick(album);
   };
   return (
-    <Dialog title={count === 1 ? "Añadir a un álbum" : `Añadir ${count} a un álbum`} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       <ul className={styles.albumList}>
         {albums.sorted.map((album, i) => (
           <li key={album.id}>
@@ -63,7 +67,7 @@ export function AlbumPicker({
           error={create.isError ? errorMessage(create.error) : undefined}
         />
         <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>
-          Crear y añadir
+          {createLabel}
         </Button>
       </form>
     </Dialog>

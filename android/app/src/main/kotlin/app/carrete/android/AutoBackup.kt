@@ -23,7 +23,10 @@ import java.util.concurrent.TimeUnit
 /** Cuánto de la galería deja ver Android a la app. «SOME» (Android 14): solo las fotos que se eligieron. */
 enum class GalleryAccess { ALL, SOME, NONE }
 
-data class GalleryFolder(val id: String, val name: String, val count: Int)
+data class GalleryFolder(val id: String, val name: String, val count: Int) {
+    /** Como se le llama a la persona, y al álbum que salga de ella. */
+    val label: String get() = if (name == Gallery.CAMERA) "Cámara" else name
+}
 
 data class GalleryItem(
     val id: Long,

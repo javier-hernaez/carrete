@@ -133,13 +133,13 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await thumbs.first().click();
   const viewer = page.getByRole("dialog", { name: "Visor de fotos" });
   await expect(viewer.getByText("1 de 3")).toBeVisible();
-  await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 640);
+  await expect(viewer.locator("img").first()).toHaveJSProperty("naturalWidth", 640);
 
   // Girar: la foto, que es vertical, pasa a apaisada sin recargar nada, y se deshace
   await page.keyboard.press("r");
-  await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 1280);
+  await expect(viewer.locator("img").first()).toHaveJSProperty("naturalWidth", 1280);
   await page.getByRole("button", { name: "Deshacer" }).click();
-  await expect(viewer.locator("img")).toHaveJSProperty("naturalWidth", 640);
+  await expect(viewer.locator("img").first()).toHaveJSProperty("naturalWidth", 640);
 
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByText("2 de 3")).toBeVisible();
@@ -257,7 +257,7 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await picker.getByRole("button", { name: "Crear y añadir" }).click();
   await expect(page.getByText("2 añadidas a «Asturias 2025»")).toBeVisible();
   await page.getByRole("link", { name: "Álbumes" }).first().click();
-  await page.getByRole("link", { name: /Asturias 2025\s*2 elementos/ }).click();
+  await page.getByRole("link", { name: /Asturias 2025.*2 elementos/ }).click();
   // Dentro del álbum, solo sus etiquetas y su recuento allí
   const albumTags = page.getByRole("group", { name: "Filtrar el álbum por etiqueta" });
   await albumTags.getByRole("button", { name: /Humor\s*1/ }).click();
@@ -288,7 +288,7 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await expectAccessible(visitor);
   await visitor.getByRole("button", { name: "Pase de fotos" }).click();
   const slides = visitor.getByRole("dialog", { name: "Visor de fotos" });
-  await expect(slides.locator("img")).toHaveJSProperty("naturalWidth", 640);
+  await expect(slides.locator("img").first()).toHaveJSProperty("naturalWidth", 640);
   await expect(slides.getByText("2 de 2")).toBeAttached({ timeout: 10_000 });
   await visitor.keyboard.press("Escape");
   await expect(slides.getByRole("link", { name: "Descargar el original" })).toHaveCount(0);
@@ -374,6 +374,24 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   const [download] = await Promise.all([page.waitForEvent("download"), zipLink.click()]);
   expect(await download.failure()).toBeNull();
   expect(download.suggestedFilename()).toBe("Pareja.zip");
+
+  // Subir directamente a un álbum: entra en él y no en Revisar, y la que ya estaba también
+  await page.goto("/albumes");
+  await page.getByRole("link", { name: /Asturias 2025.*2 elementos/ }).click();
+  await page.getByRole("button", { name: "Subir fotos" }).click();
+  await expect(page.getByText("Al álbum «Asturias 2025»")).toBeVisible();
+  await expectAccessible(page);
+  const straight = await syntheticPhotos(page, [{ name: "IMG-20230417-WA0009.jpg", seed: 9 }]);
+  await page.getByLabel("Elegir fotos y vídeos").setInputFiles(straight);
+  await expect(page.getByText("1 subidas, 0 ya estaban, 0 errores")).toBeVisible({ timeout: 60_000 });
+  await page.getByLabel("Elegir fotos y vídeos").setInputFiles(straight);
+  await expect(page.getByText("1 subidas, 1 ya estaban, 0 errores")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("link", { name: "Ver el álbum" }).click();
+  await expect(page.getByText("3 elementos")).toBeVisible();
+  await expect(page.getByText("Procesando…")).toHaveCount(0, { timeout: 90_000 });
+  await expectAccessible(page);
+  await page.goto("/revisar");
+  await expect(page.getByRole("heading", { name: "Nada que revisar" })).toBeVisible();
 
   // Resumen del año: se encarga, el worker monta el vídeo y se puede descargar
   await page.goto("/estadisticas");

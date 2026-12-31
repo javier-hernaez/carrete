@@ -183,9 +183,59 @@ describe("línea temporal y visor", () => {
     const stage = viewer.querySelector("img")?.parentElement as HTMLElement;
     fireEvent.pointerDown(stage, { pointerId: 1, clientX: 300, clientY: 200 });
     fireEvent.pointerUp(stage, { pointerId: 1, clientX: 100, clientY: 205 });
-    expect(within(viewer).getByText("2 de 4")).toBeInTheDocument();
+    expect(await within(viewer).findByText("2 de 4")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Visor de fotos" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("la foto va pegada al dedo, y al soltar pasa o vuelve", async () => {
+    api();
+    const user = userEvent.setup();
+    renderAt("/");
+    await user.click(
+      (await screen.findAllByRole("button", { name: /Foto del sábado, 15 de abril de 2023/ }))[0]!,
+    );
+    const viewer = await screen.findByRole("dialog", { name: "Visor de fotos" });
+    const slide = viewer.querySelector("img")?.parentElement as HTMLElement;
+    const strip = slide.parentElement as HTMLElement;
+    const at = (x: number, y: number) => ({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y });
+    // La de al lado ya está puesta, para que asome
+    expect(viewer.querySelectorAll("[data-side]")).toHaveLength(1);
+
+    // Un arrastre corto y despacio: vuelve a su sitio
+    fireEvent.pointerDown(slide, at(300, 200));
+    fireEvent.pointerMove(slide, at(270, 202));
+    expect(strip.style.transform).toContain("translate3d(-30px, 0px");
+    await new Promise((r) => setTimeout(r, 150));
+    fireEvent.pointerMove(slide, at(270, 202));
+    fireEvent.pointerUp(slide, at(270, 202));
+    await waitFor(() => expect(strip.style.transform).toBe(""));
+    expect(within(viewer).getByText("1 de 4")).toBeInTheDocument();
+
+    // La primera no tiene anterior: cede un poco, pero no pasa
+    fireEvent.pointerDown(slide, at(100, 200));
+    fireEvent.pointerMove(slide, at(250, 200));
+    expect(strip.style.transform).toContain("translate3d(50px, 0px");
+    fireEvent.pointerUp(slide, at(250, 200));
+    await waitFor(() => expect(strip.style.transform).toBe(""));
+    expect(within(viewer).getByText("1 de 4")).toBeInTheDocument();
+
+    // Corto pero rápido: pasa
+    fireEvent.pointerDown(slide, at(300, 200));
+    fireEvent.pointerMove(slide, at(255, 200));
+    fireEvent.pointerUp(slide, at(250, 200));
+    expect(await within(viewer).findByText("2 de 4")).toBeInTheDocument();
+    await waitFor(() => expect(strip.style.transform).toBe(""));
+
+    // Hacia abajo se aparta y se cierra
+    const now = viewer.querySelector("video")?.parentElement as HTMLElement;
+    fireEvent.pointerDown(now, at(200, 200));
+    fireEvent.pointerMove(now, at(205, 340));
+    expect(viewer).toHaveAttribute("data-away");
+    fireEvent.pointerUp(now, at(205, 340));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Visor de fotos" })).not.toBeInTheDocument(),
     );

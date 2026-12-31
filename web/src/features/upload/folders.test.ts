@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filesFromDataTransfer, filesFromInput } from "./folders";
+import { byFolder, filesFromDataTransfer, filesFromInput } from "./folders";
 import { isMedia } from "./queue";
 
 function fileEntry(path: string, file: File): FileSystemFileEntry {
@@ -45,6 +45,23 @@ describe("carpetas", () => {
       "Asturias 2025/a.jpg",
       "Asturias 2025/día 2/b.mp4",
       null,
+    ]);
+  });
+
+  it("reparte por carpetas: la de fuera, o las de dentro si solo tiene carpetas", () => {
+    const names = (...paths: (string | null)[]) =>
+      byFolder(paths.map((relativePath) => ({ file: new File([], "x.jpg"), relativePath }))).map(
+        ({ name, files }) => [name, files.length],
+      );
+    expect(names("Viajes/Lisboa/1.jpg", "Viajes/Asturias/día 1/2.jpg", "Viajes/Lisboa/3.jpg")).toEqual([
+      ["Lisboa", 2],
+      ["Asturias", 1],
+    ]);
+    expect(names("Lisboa/1.jpg", "Lisboa/vídeos/2.mp4")).toEqual([["Lisboa", 2]]);
+    expect(names("Lisboa/1.jpg", "Asturias/día 1/2.jpg", null)).toEqual([
+      ["Lisboa", 1],
+      ["Asturias", 1],
+      [null, 1],
     ]);
   });
 

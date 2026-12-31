@@ -160,7 +160,8 @@ class UploadQueue {
         },
       );
       // 2) ¿Cuáles ya están en el espacio? (deduplicación en origen)
-      const pending = this.items.filter((i) => i.status === "waiting" && i.sha256);
+      // Con álbum elegido no se pregunta: el servidor mete en él también la que ya estaba.
+      const pending = this.items.filter((i) => i.status === "waiting" && i.sha256 && !i.albumId);
       const bySpace = new Map<string, QueueItem[]>();
       for (const item of pending) bySpace.set(item.spaceId, [...(bySpace.get(item.spaceId) ?? []), item]);
       for (const [space, group] of bySpace) {
@@ -211,13 +212,18 @@ class UploadQueue {
         metadata,
         headers: { "X-Carrete-Request": "1" },
         // Misma huella = mismo fichero en el mismo espacio: permite reanudar tras cerrar la pestaña.
-        fingerprint: () => Promise.resolve(`carrete:${item.spaceId}:${item.sha256 ?? ""}`),
+        // El álbum también cuenta: una subida a medias sigue con el que se eligió al empezarla.
+        fingerprint: () =>
+          Promise.resolve(
+            [`carrete:${item.spaceId}:${item.sha256 ?? ""}`, item.albumId].filter(Boolean).join(":"),
+          ),
         removeFingerprintOnSuccess: true,
         onProgress: (sent, total) => {
           this.update(item, { progress: 0.1 + 0.9 * (total ? sent / total : 0) });
         },
         onShouldRetry: (error) => {
           const status = error.originalResponse?.getStatus() ?? 0;
+          if (isDuplicate(error.originalResponse)) return false;
           // Se reintenta lo pasajero (red, servidor reiniciándose, trozo dañado); no el disco lleno (507).
           return (
             status === 0 ||
@@ -240,7 +246,7 @@ class UploadQueue {
         onError: (error) => {
           const response = (error as { originalResponse?: HttpResponse | null }).originalResponse;
           const status = response?.getStatus() ?? 0;
-          if (status === 409 && response?.getBody().includes("duplicate")) {
+          if (isDuplicate(response)) {
             this.update(item, { status: "duplicate", progress: 1 });
           } else {
             const offline = status === 0 || status === 502 || status === 503 || status === 504;
@@ -284,6 +290,10 @@ class UploadQueue {
         .catch(() => undefined);
     }
   }
+}
+
+function isDuplicate(response: HttpResponse | null | undefined): boolean {
+  return response?.getStatus() === 409 && response.getBody().includes("duplicate");
 }
 
 function problemDetail(response: HttpResponse | null | undefined): string | null {

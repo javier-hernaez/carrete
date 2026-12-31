@@ -43,9 +43,10 @@ import { SelectionBar } from "../selection/SelectionBar";
 import { useSelection } from "../selection/useSelection";
 import { ShareDialog } from "../share/ShareDialog";
 import { TagFilter } from "../tags/TagFilter";
-import { useTags } from "../tags/tags";
+import { isPeople, useTags, withPeople } from "../tags/tags";
 import { showToast } from "../toast/toast";
 import page from "../page.module.css";
+import { chaptersOf } from "./chapters";
 import { albumRange } from "./range";
 import styles from "./albums.module.css";
 
@@ -85,6 +86,13 @@ function AlbumDetail({
   };
   const filtered = tagCount(filters) > 0;
   const albumTags = useTags(spaceId, albumId);
+  const spaceTags = useTags(spaceId);
+  const tags = useMemo(
+    () => withPeople(albumTags.data ?? [], spaceTags.data ?? []),
+    [albumTags.data, spaceTags.data],
+  );
+  const onlyPeople =
+    filters.etiquetas.length === 1 && isPeople(tags.find((t) => t.id === filters.etiquetas[0]));
   const assets = useInfiniteQuery({
     queryKey: ["assets", spaceId, "album", albumId, manual, filters.etiquetas, filters.sinEtiqueta],
     queryFn: ({ pageParam }) =>
@@ -98,14 +106,19 @@ function AlbumDetail({
       ),
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    // Recién subidas: se vuelve a mirar hasta que estén todas las miniaturas.
+    refetchInterval: (q) =>
+      q.state.data?.pages.some((p) => p.items.some((i) => i.processing_state === "pending")) ? 4000 : false,
     enabled: album.isSuccess,
   });
   const items = useMemo(() => assets.data?.pages.flatMap((p) => p.items) ?? [], [assets.data]);
   const ids = useMemo(() => items.map((i) => i.id), [items]);
+  const chapters = useMemo(() => chaptersOf(items, manual), [items, manual]);
   const selection = useSelection(ids);
   const actions = useAssetActions(spaceId);
-  const [panel, setPanel] = useState<"share" | "more" | "edit" | "delete" | null>(null);
+  const [panel, setPanel] = useState<"share" | "more" | "edit" | "notes" | "delete" | null>(null);
   const [autoPlay, setAutoPlay] = useState(false);
+  const [broken, setBroken] = useState<string | null>(null);
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["album"] }),
@@ -135,16 +148,15 @@ function AlbumDetail({
   if (album.isError) return <EmptyState title="Este álbum no existe" />;
   const a = album.data;
   if (!a) return null;
-  const dated = !!a.first || a.shared;
+  // Al filtrar, lo que importa es el resultado: la portada deja sitio.
+  const cover = a.count >= 4 && !filtered && a.cover_asset_id !== broken ? a.cover_asset_id : null;
+  const dated = (!cover && !!a.first) || a.shared;
   return (
     <div className={styles.detail}>
       <PageTitle
         sub={`${a.count} ${a.count === 1 ? "elemento" : "elementos"}`}
         actions={
           <>
-            {items.length > 1 && (
-              <IconButton icon="play" label="Pase de fotos" onClick={() => open(0, true)} />
-            )}
             {owner && <IconButton icon="share" label="Compartir…" onClick={() => setPanel("share")} />}
             <IconButton icon="more" label="Más opciones del álbum" onClick={() => setPanel("more")} />
           </>
@@ -152,15 +164,51 @@ function AlbumDetail({
       >
         {a.name}
       </PageTitle>
+      {cover && (
+        <div className={styles.hero}>
+          <img src={`/api/v1/assets/${cover}/preview`} alt="" onError={() => setBroken(cover)} />
+          {a.first && <p className={styles.heroText}>{albumRange(a.first, a.last)}</p>}
+        </div>
+      )}
       {(dated || a.description) && (
         <div className={styles.head}>
           {dated && (
             <p className={styles.muted}>
-              {a.first && albumRange(a.first, a.last)}
+              {!cover && a.first && albumRange(a.first, a.last)}
               {a.shared && <span className={page.badge}>Con enlace público</span>}
             </p>
           )}
           {a.description && <p className={styles.description}>{a.description}</p>}
+        </div>
+      )}
+      {a.notes && (
+        <section className={styles.notes} aria-labelledby="notas">
+          <div className={styles.notesHead}>
+            <h2 id="notas" className={styles.notesTitle}>
+              Notas
+            </h2>
+            {editor && <IconButton icon="edit" label="Editar las notas" onClick={() => setPanel("notes")} />}
+          </div>
+          <p>{a.notes}</p>
+        </section>
+      )}
+      {(items.length > 1 || (editor && a.count > 0)) && (
+        <div className={styles.toolbar}>
+          {editor && (
+            <Button icon="upload" onClick={() => void navigate(`/subir?album=${albumId}`)}>
+              Subir fotos
+            </Button>
+          )}
+          {items.length > 1 && (
+            <Button icon="play" onClick={() => open(0, true)}>
+              Pase de fotos
+            </Button>
+          )}
+          {editor && !a.notes && (
+            <Button icon="edit" onClick={() => setPanel("notes")}>
+              Añadir notas
+            </Button>
+          )}
         </div>
       )}
       {manual && editor && !filtered && items.length > 0 && (
@@ -172,24 +220,46 @@ function AlbumDetail({
 
       <TagFilter
         label="Filtrar el álbum por etiqueta"
-        tags={albumTags.data ?? []}
+        tags={tags}
         selected={filters.etiquetas}
         untagged={filters.sinEtiqueta}
         onChange={(next) => setParams(withTags(params, next), { replace: true })}
       />
       {assets.isSuccess && items.length === 0 ? (
         filtered ? (
-          <EmptyState title="Nada con estas etiquetas en este álbum">Prueba a quitar alguna.</EmptyState>
+          <EmptyState
+            title={onlyPeople ? "Aún no hay fotos con «Personas»" : "Nada con estas etiquetas en este álbum"}
+            action={
+              <Button
+                onClick={() =>
+                  setParams(withTags(params, { selected: [], untagged: false }), { replace: true })
+                }
+              >
+                Ver todo el álbum
+              </Button>
+            }
+          >
+            {onlyPeople && editor
+              ? "Vuelve al álbum, mantén pulsada una foto en la que salga gente y desliza para marcar más. Luego, «Etiquetas» y «Personas»."
+              : "Prueba a quitar alguna."}
+          </EmptyState>
         ) : (
           <EmptyState
             title="Este álbum está vacío"
             action={
-              <Link to="/" className={cx(styles.cta)}>
-                Elegir fotos
-              </Link>
+              editor && (
+                <div className={styles.toolbar}>
+                  <Link to={`/subir?album=${albumId}`} className={styles.cta}>
+                    Subir fotos
+                  </Link>
+                  <Link to="/" className={cx(styles.cta, styles.ctaQuiet)}>
+                    Elegir de las que ya hay
+                  </Link>
+                </div>
+              )
             }
           >
-            En Fotos, mantén pulsada una y desliza para marcar varias. Luego, «Álbum».
+            Súbelas directas aquí o, en Fotos, mantén pulsada una, desliza para marcar varias y pulsa «Álbum».
           </EmptyState>
         )
       ) : manual && editor && !filtered ? (
@@ -208,6 +278,8 @@ function AlbumDetail({
       ) : (
         <Grid
           items={items}
+          days={chapters}
+          layout="mosaic"
           hasMore={assets.hasNextPage}
           loadMore={() => void assets.fetchNextPage()}
           onOpen={open}
@@ -294,6 +366,9 @@ function AlbumDetail({
                   <MenuItem icon="edit" onClick={() => setPanel("edit")}>
                     Cambiar el nombre o la descripción
                   </MenuItem>
+                  <MenuItem icon="edit" onClick={() => setPanel("notes")}>
+                    {a.notes ? "Editar las notas" : "Añadir notas"}
+                  </MenuItem>
                   <MenuItem icon="trash" danger onClick={() => setPanel("delete")}>
                     Eliminar el álbum…
                   </MenuItem>
@@ -311,6 +386,16 @@ function AlbumDetail({
           onSave={(body) => {
             setPanel(null);
             update.mutate(body);
+          }}
+        />
+      )}
+      {panel === "notes" && (
+        <NotesDialog
+          notes={a.notes ?? ""}
+          onClose={() => setPanel(null)}
+          onSave={(notes) => {
+            setPanel(null);
+            update.mutate({ notes });
           }}
         />
       )}
@@ -373,7 +458,7 @@ function EditDialog({
           required
         />
         <label className={styles.descriptionField}>
-          Descripción
+          Descripción (se ve también con el enlace público)
           <textarea
             rows={3}
             value={draft.description}
@@ -381,6 +466,46 @@ function EditDialog({
           />
         </label>
         <Button type="submit" variant="primary" disabled={!draft.name.trim()}>
+          Guardar
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
+
+function NotesDialog({
+  notes,
+  onSave,
+  onClose,
+}: {
+  notes: string;
+  onSave: (notes: string) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(notes);
+  return (
+    <Dialog title="Notas del álbum" onClose={onClose}>
+      <form
+        className={styles.create}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(draft.trim());
+        }}
+      >
+        <label className={styles.descriptionField}>
+          Notas
+          <textarea
+            rows={7}
+            maxLength={5000}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            // Se ha abierto justo para escribirlas.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+          />
+        </label>
+        <p className={styles.hint}>Las ven los miembros del espacio. No salen en el enlace público.</p>
+        <Button type="submit" variant="primary">
           Guardar
         </Button>
       </form>

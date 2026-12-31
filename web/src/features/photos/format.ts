@@ -27,6 +27,14 @@ export function formatDay(key: string): string {
   return `${weekday}, ${d} de ${MONTHS[m - 1] ?? ""}${y === thisYear ? "" : ` de ${y}`}`;
 }
 
+/** Varios días del mismo mes: «12 – 14 de agosto de 2025». */
+export function formatDays(first: string, last: string): string {
+  if (first === last) return formatDay(first);
+  const [y, m, d] = first.split("-").map(Number) as [number, number, number];
+  const year = y === new Date().getFullYear() ? "" : ` de ${y}`;
+  return `${d} – ${Number(last.slice(8, 10))} de ${MONTHS[m - 1] ?? ""}${year}`;
+}
+
 export function formatMonth(year: number, month: number): string {
   return `${MONTHS[month - 1] ?? ""} ${year}`;
 }

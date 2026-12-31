@@ -20,12 +20,29 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
   ahí se elige la carpeta o se sigue con fotos sueltas, y se puede quitar para siempre. No sale en el navegador del
   móvil, que no deja elegir carpetas.
 
+### Añadido — Álbumes
+
+- Subir directamente a un álbum, desde el propio álbum o eligiéndolo en «Subir». Lo que ya está en un álbum no sale
+  en Revisar; si se saca de todos, vuelve. Lo que ya estaba en Carrete no se duplica: se mete en el álbum.
+- Varias carpetas de una vez, cada una a un álbum con su nombre: en el navegador, al soltarlas o elegir la que las
+  contiene; en la app, marcándolas de la galería. Si ya hay un álbum con ese nombre, van a ese.
+- Notas en cada álbum, solo para quienes están en el espacio: no salen en el enlace público.
+- Filtro «Personas» siempre a mano dentro del álbum, el primero.
+
+### Cambiado
+
+- La lista de álbumes va por años según la fecha de las fotos, lo último primero, y en el móvil uno por fila.
+- Dentro del álbum, portada grande y fotos enteras, sin recortar en cuadrados; los días con pocas fotos van juntos.
+- Al pasar de foto, va pegada al dedo con la vecina asomando y sigue con el impulso; hacia abajo se cierra, y
+  ampliar se hace donde están los dedos.
+
 ### Corregido
 
 - Una miniatura o vista previa que se quedó vacía por un apagón se rehace sola desde el original (se mira una vez al
   día), y lo que se genera se asegura en el disco antes de darlo por hecho. El original nunca estuvo afectado.
 - El resumen del año ya no falla entero porque una foto no se pueda leer, y si falla se vuelve a intentar al día
   siguiente.
+- Administración ya no enseña como fallo un trabajo que después salió bien.
 
 ### Seguridad
 

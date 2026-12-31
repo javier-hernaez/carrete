@@ -4,11 +4,22 @@
   gap: var(--space-4);
 }
 
+.year:not(:last-child) {
+  margin-bottom: var(--space-8);
+}
+
+.yearTitle {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
 .grid {
   display: grid;
-  /* Móvil: dos columnas ya desde 320 px; min() evita que una tarjeta se salga en pantallas mínimas. */
-  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr));
-  gap: var(--space-4) var(--space-3);
+  /* Móvil: uno por fila, con la portada a lo ancho. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -16,7 +27,7 @@
 
 @media (min-width: 768px) {
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
   }
 }
 
@@ -29,7 +40,7 @@
 }
 
 .cover {
-  aspect-ratio: 1;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: var(--radius-lg);
   display: grid;
@@ -42,6 +53,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 35%;
   transition: transform var(--duration-normal) var(--ease-out);
 }
 
@@ -53,6 +65,46 @@
   line-height: 1.35;
   display: flex;
   flex-direction: column;
+}
+
+.cardName {
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+}
+
+.cardNotes {
+  display: -webkit-box;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notes {
+  max-width: 44rem;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+}
+
+.notesHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.notesTitle {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.notes p {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .muted {
@@ -69,6 +121,48 @@
 .head {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* La portada, a lo ancho: de un vistazo se sabe qué álbum es y de cuándo. */
+.hero {
+  position: relative;
+  height: clamp(200px, 36vh, 400px);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+
+.hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Las caras suelen quedar por encima del centro. */
+  object-position: 50% 35%;
+}
+
+.heroText {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: var(--space-10) var(--space-4) var(--space-3);
+  background: linear-gradient(transparent, rgb(0 0 0 / 70%));
+  color: #fff;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 767px) {
+  .hero {
+    /* Pegada a la barra del título */
+    margin: calc(-1 * (var(--space-4) + var(--space-3))) calc(-1 * var(--space-4)) 0;
+    border-radius: 0;
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -156,6 +250,11 @@
   color: var(--color-on-accent);
   font-weight: var(--weight-semibold);
   text-decoration: none;
+}
+
+.ctaQuiet {
+  background: var(--color-surface-2);
+  color: var(--color-text);
 }
 
 @media (max-width: 767px) {
@@ -255,6 +354,12 @@
   display: flex;
   gap: var(--space-1);
   padding: 0 var(--space-3) var(--space-3);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .dialogButtons {

@@ -205,7 +205,8 @@ class Uploader(
         }
         val sha = current.sha256!!
         try {
-            if (current.uploadUrl == null && sha in api.present(current.spaceId, listOf(sha))) {
+            // Con álbum no se pregunta antes: al pedir la subida, el servidor mete en él también la que ya estaba.
+            if (current.uploadUrl == null && current.albumId == null && sha in api.present(current.spaceId, listOf(sha))) {
                 store.finish(current, QueueItem.DUPLICATE)
                 return current.copy(status = QueueItem.DUPLICATE)
             }

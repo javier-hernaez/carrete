@@ -1833,6 +1833,8 @@ export interface components {
             last: string | null;
             /** Name */
             name: string;
+            /** Notes */
+            notes: string | null;
             /** Shared */
             shared: boolean;
             /**
@@ -1849,6 +1851,8 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+            /** Notes */
+            notes?: string | null;
             /** Sort Mode */
             sort_mode?: ("date" | "manual") | null;
         };
