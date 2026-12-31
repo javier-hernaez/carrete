@@ -139,6 +139,7 @@ describe("dentro de la app Android", () => {
     (window as unknown as { CarreteAndroid?: unknown }).CarreteAndroid = bridge;
   };
   afterEach(() => {
+    localStorage.clear();
     delete (window as unknown as { CarreteAndroid?: unknown }).CarreteAndroid;
   });
 
@@ -155,6 +156,10 @@ describe("dentro de la app Android", () => {
     const user = userEvent.setup();
     renderAt("/subir");
     await user.click(await screen.findByRole("button", { name: "Elegir fotos" }));
+    expect(screen.getByRole("dialog", { name: "¿Vas a subir muchas?" })).toHaveTextContent(/deja elegir 100/);
+    expect(photos).toEqual([]); // primero, el consejo
+    await user.click(screen.getByRole("button", { name: "Seguir con fotos sueltas" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Elegir una carpeta" }));
     expect(photos).toEqual([SPACE_A]);
     expect(folders).toEqual([SPACE_A]);
@@ -162,10 +167,38 @@ describe("dentro de la app Android", () => {
     expect(screen.getByRole("button", { name: "Elegir ficheros o un .zip" })).toBeInTheDocument();
   });
 
-  it("con una app antigua sin carpetas, pide actualizarla", async () => {
-    setBridge({ pickPhotos: () => undefined, version: () => 1 });
+  it("desde el consejo se va a la carpeta, y se puede quitar para siempre", async () => {
+    const calls: string[] = [];
+    setBridge({
+      pickPhotos: () => calls.push("fotos"),
+      pickFolder: () => calls.push("carpeta"),
+      pickLimit: () => 100,
+      version: () => 2,
+    });
     mockApi();
+    const user = userEvent.setup();
     renderAt("/subir");
+    const photos = await screen.findByRole("button", { name: "Elegir fotos" });
+    await user.click(photos);
+    await user.click(screen.getByRole("button", { name: "Elegir la carpeta" }));
+    expect(calls).toEqual(["carpeta"]);
+    await user.click(photos);
+    await user.click(screen.getByRole("checkbox", { name: /No volver a mostrar/ }));
+    await user.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(calls).toEqual(["carpeta"]); // cerrar no abre nada
+    await user.click(photos);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls).toEqual(["carpeta", "fotos"]);
+  });
+
+  it("con una app antigua sin carpetas, pide actualizarla", async () => {
+    const picked: string[] = [];
+    setBridge({ pickPhotos: (id: string) => picked.push(id), version: () => 1 });
+    mockApi();
+    const user = userEvent.setup();
+    renderAt("/subir");
+    await user.click(await screen.findByRole("button", { name: "Elegir fotos" }));
+    expect(picked).toEqual([SPACE_A]); // sin carpetas no hay nada que aconsejar
     expect(await screen.findByRole("button", { name: "Elegir fotos" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Elegir una carpeta" })).not.toBeInTheDocument();
     expect(screen.getByText(/Actualiza la app/)).toBeInTheDocument();
