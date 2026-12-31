@@ -47,13 +47,13 @@ class Intake(private val context: Context) {
     }
 
     /** Todas las fotos y vídeos de una carpeta (y sus subcarpetas) elegida con el selector de carpetas. */
-    fun enqueueFolder(tree: Uri, spaceId: String): Result {
+    fun enqueueFolder(tree: Uri, spaceId: String, albumId: String?): Result {
         context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val store = UploadWorker.queueStore(context)
         val batch = UUID.randomUUID().toString()
         var added = 0
         for (doc in Folder.media(context, tree)) {
-            store.addReference(doc.uri.toString(), doc.name, doc.size, doc.mtimeMs, spaceId, null, doc.isVideo, batch, tree.toString())
+            store.addReference(doc.uri.toString(), doc.name, doc.size, doc.mtimeMs, spaceId, albumId, doc.isVideo, batch, tree.toString())
             added++
         }
         if (added > 0) {
@@ -62,6 +62,26 @@ class Intake(private val context: Context) {
             context.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Result(added, 0)
+    }
+
+    /**
+     * Carpetas de la galería, cada una a un álbum con su nombre (el que ya hubiera o uno nuevo). No copia
+     * nada. Primero se preparan todos los álbumes: si falla la conexión, no queda la mitad en la cola.
+     */
+    fun enqueueGallery(folders: List<GalleryFolder>, spaceId: String, api: CarreteApi): Result {
+        val albums = AlbumNames(api.albumsJson(spaceId)?.let(CarreteApi::albumsOf) ?: throw java.io.IOException("Sin la lista de álbumes"))
+        val target = folders.associate { it.id to albums.idFor(it.label) { name -> api.createAlbum(spaceId, name) } }
+        val store = UploadWorker.queueStore(context)
+        val batch = UUID.randomUUID().toString()
+        val items = Gallery.items(context, target.keys)
+        for (item in items) {
+            store.addReference(
+                Gallery.uri(item).toString(), item.name, item.size, item.mtimeMs, spaceId, target[item.folderId], item.isVideo, batch,
+                tree = null,
+            )
+        }
+        if (items.isNotEmpty()) UploadWorker.enqueue(context)
+        return Result(items.size, 0)
     }
 
     /**
@@ -106,6 +126,15 @@ class Intake(private val context: Context) {
 
         fun isVideo(mime: String, name: String) = mime.startsWith("video/") || name.lowercase().endsWith(".mp4")
     }
+}
+
+/** Álbumes por su nombre, sin distinguir mayúsculas ni espacios de más: repetir una carpeta no crea otro. */
+class AlbumNames(existing: List<AlbumRef>) {
+    private val ids = existing.reversed().associateTo(mutableMapOf()) { key(it.name) to it.id }
+
+    fun idFor(name: String, create: (String) -> String): String = ids.getOrPut(key(name)) { create(name.trim()) }
+
+    private fun key(name: String) = name.trim().replace(Regex("\\s+"), " ").lowercase()
 }
 
 /** Mensaje para la persona tras encolar. */

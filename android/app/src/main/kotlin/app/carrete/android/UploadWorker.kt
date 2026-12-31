@@ -184,7 +184,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 builder()
                     .setContentTitle(applicationContext.getString(R.string.upload_done_title))
                     .setContentText(text)
-                    .setContentIntent(opens(if (summary.failed > 0) "/subir" else "/revisar"))
+                    .setContentIntent(opens(if (summary.failed > 0) "/subir" else resultPath(group)))
                     .setAutoCancel(true)
                     .build(),
             )
@@ -234,6 +234,16 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         /** Con datos móviles esperan los vídeos y la copia automática, si así está puesto. */
         fun allowed(item: QueueItem, metered: Boolean, wifiOnlyVideos: Boolean, wifiOnlyBackup: Boolean): Boolean =
             !metered || !((item.isVideo && wifiOnlyVideos) || (item.auto && wifiOnlyBackup))
+
+        /** Dónde se ve lo subido: en su álbum, en la lista si son varios o, sin álbum, en Revisar. */
+        fun resultPath(group: List<QueueItem>): String {
+            val albums = group.map { it.albumId }.distinct()
+            return when {
+                null in albums -> "/revisar"
+                albums.size == 1 -> "/albumes/${albums.first()}"
+                else -> "/albumes"
+            }
+        }
 
         fun queueStore(context: Context) = QueueStore(File(context.filesDir, "cola"))
 

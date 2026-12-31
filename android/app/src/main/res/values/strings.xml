@@ -56,6 +56,12 @@
     <string name="backup_stopped_text">Ya no puedes subir a ese espacio. Elige otro en Ajustes.</string>
     <string name="backup_needs_all">Para la copia automática elige «Permitir todo»: con «Seleccionar fotos» Android no enseña las nuevas.</string>
     <string name="backup_open_settings">Activa el permiso de fotos y vídeos en Permisos.</string>
+    <plurals name="folders_confirm_title">
+        <item quantity="one">¿Subir esta carpeta?</item>
+        <item quantity="other">¿Subir estas %1$d carpetas?</item>
+    </plurals>
+    <string name="folders_confirm_text">%1$s\n\nCada una irá a un álbum con su nombre en el espacio «%2$s». Lo verán todos sus miembros.</string>
+    <string name="folders_confirm_yes">Subir</string>
     <string name="backup_confirm_title">¿Activar la copia automática?</string>
     <string name="backup_confirm_text">Se subirán solas %1$s de %2$s al espacio «%3$s». Las verán todos sus miembros.</string>
     <string name="backup_confirm_all">todas las fotos y vídeos</string>

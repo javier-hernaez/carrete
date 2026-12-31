@@ -84,6 +84,10 @@ class CarreteApi(private val server: String, private val token: String?, private
             if (response.isSuccessful) response.body?.string() else null
         }
 
+    /** Crea un álbum y devuelve su identificador. */
+    fun createAlbum(spaceId: String, name: String): String =
+        post("/api/v1/spaces/$spaceId/albums", JSONObject().put("name", name))!!.getString("id")
+
     /** Descarga a un fichero con la sesión del dispositivo. */
     fun download(path: String, target: File) {
         client.newCall(request(path).get().build()).execute().use { response ->

@@ -12,8 +12,9 @@ interface BridgeHost {
     val trusted: Boolean
 
     fun onUi(action: () -> Unit)
-    fun pickPhotos(spaceId: String)
-    fun pickFolder(spaceId: String)
+    fun pickPhotos(spaceId: String, albumId: String?)
+    fun pickFolder(spaceId: String, albumId: String?)
+    fun uploadFolders(spaceId: String, folders: Set<String>)
     fun changeLock(on: Boolean)
     fun shareLink(title: String, url: String)
     fun shareMedia(items: List<SharedMedia>)
@@ -37,10 +38,25 @@ class Bridge(private val context: Context, private val settings: AppSettings, pr
     private fun run(action: () -> Unit) = host.onUi { if (host.trusted) action() }
 
     @JavascriptInterface
-    fun pickPhotos(spaceId: String) = run { if (isId(spaceId)) host.pickPhotos(spaceId) }
+    fun pickPhotos(spaceId: String) = run { if (isId(spaceId)) host.pickPhotos(spaceId, null) }
 
     @JavascriptInterface
-    fun pickFolder(spaceId: String) = run { if (isId(spaceId)) host.pickFolder(spaceId) }
+    fun pickFolder(spaceId: String) = run { if (isId(spaceId)) host.pickFolder(spaceId, null) }
+
+    /** Como los dos de arriba, pero directas a un álbum: ``what`` es «photos» o «folder». */
+    @JavascriptInterface
+    fun pickTo(what: String, spaceId: String, albumId: String) = run {
+        if (isId(spaceId) && isId(albumId)) {
+            when (what) {
+                "photos" -> host.pickPhotos(spaceId, albumId)
+                "folder" -> host.pickFolder(spaceId, albumId)
+            }
+        }
+    }
+
+    /** Carpetas de la galería, cada una a un álbum con su nombre: ``{"spaceId": "…", "folders": ["…"]}``. */
+    @JavascriptInterface
+    fun uploadFolders(json: String) = run { parseBackup(json)?.let { host.uploadFolders(it.spaceId, it.folders) } }
 
     @JavascriptInterface
     fun version(): Int = BuildConfig.VERSION_CODE

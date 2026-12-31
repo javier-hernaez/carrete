@@ -39,12 +39,12 @@ class FakeCarrete : Dispatcher() {
                 MockResponse().setBody("{\"present\": [$hits]}")
             }
             path == "/api/v1/uploads" && request.method == "POST" -> {
-                rejectCreate?.let { return it }
                 length = request.getHeader("Upload-Length")!!.toLong()
                 metadata = request.getHeader("Upload-Metadata")!!.split(",").associate {
                     val (k, v) = it.split(" ")
                     k to String(Base64.getDecoder().decode(v))
                 }
+                rejectCreate?.let { return it }
                 MockResponse().setResponseCode(201).setHeader("Location", "/api/v1/uploads/u1")
             }
             request.method == "HEAD" -> MockResponse().setHeader("Upload-Offset", received.size().toString())
@@ -107,9 +107,31 @@ class UploaderTest {
     }
 
     @Test
-    fun no_sube_lo_que_ya_estaba() {
+    fun la_que_ya_estaba_entra_en_el_album_elegido() {
         val content = "repetida".toByteArray()
         val (store, uploader) = setup(content)
+        fake.present = setOf(java.security.MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) })
+        fake.rejectCreate = MockResponse().setResponseCode(409).setBody("{\"code\": \"duplicate\"}")
+        assertEquals(QueueItem.DUPLICATE, uploader.upload(store.pending().single()).status)
+        assertEquals("alb", fake.metadata["album_id"]) // llegó a pedirse, con su álbum
+        assertEquals(0, fake.patches)
+    }
+
+    @Test
+    fun el_aviso_final_abre_el_album_si_iban_todas_al_mismo() {
+        val item = setup("x".toByteArray()).first.pending().single()
+        assertEquals("/albumes/alb", UploadWorker.resultPath(listOf(item, item)))
+        assertEquals("/albumes", UploadWorker.resultPath(listOf(item, item.copy(albumId = "otro"))))
+        assertEquals("/revisar", UploadWorker.resultPath(listOf(item, item.copy(albumId = null))))
+        assertEquals("/revisar", UploadWorker.resultPath(listOf(item.copy(albumId = null))))
+    }
+
+    @Test
+    fun no_sube_lo_que_ya_estaba() {
+        val content = "repetida".toByteArray()
+        val store = QueueStore(tmp.newFolder())
+        val uploader = Uploader(CarreteApi(base(), "tok"), TusClient(base(), "tok"), store)
+        store.add(content.inputStream(), "IMG.jpg", content.size.toLong(), null, "esp", null, false, "lote")
         val sha = java.security.MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
         fake.present = setOf(sha)
         assertEquals(QueueItem.DUPLICATE, uploader.upload(store.pending().single()).status)
