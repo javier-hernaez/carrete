@@ -505,6 +505,8 @@ class Album(TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    # A diferencia de la descripción, no salen en el enlace público.
+    notes: Mapped[str | None] = mapped_column(Text)
     cover_asset_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("assets.id", ondelete="SET NULL")
     )

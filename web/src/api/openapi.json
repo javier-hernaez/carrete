@@ -238,6 +238,17 @@
             "title": "Name",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "shared": {
             "title": "Shared",
             "type": "boolean"
@@ -255,6 +266,7 @@
           "id",
           "name",
           "description",
+          "notes",
           "count",
           "cover_asset_id",
           "sort_mode",
@@ -302,6 +314,18 @@
               }
             ],
             "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           },
           "sort_mode": {
             "anyOf": [

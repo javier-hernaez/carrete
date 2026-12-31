@@ -37,8 +37,11 @@ def tus_create(
     sha: str | None = None,
     length: int | None = None,
     mtime: int | None = None,
+    album: str | None = None,
 ):  # type: ignore[no-untyped-def]
     meta = {"filename": name or path.name, "sha256": sha or sha256(path), "space_id": space_id}
+    if album is not None:
+        meta["album_id"] = album
     if mtime is not None:
         meta["mtime"] = str(mtime)
     return person.post(
@@ -242,6 +245,41 @@ def test_uploads_stop_when_the_disk_fills_up(
     assert response.status_code == 507 and response.json()["code"] == "disk_full"
     monkeypatch.undo()
     assert tus_patch(owner, location, photo.read_bytes(), 0).status_code == 204
+
+
+def test_upload_straight_into_an_album(owner: Person, tmp_path: Path) -> None:
+    space = owner.spaces["Pareja"]
+    other = owner.post("/api/v1/spaces", json={"name": "Familia"}).json()["id"]
+    api = f"/api/v1/spaces/{space}"
+    album = owner.post(f"{api}/albums", json={"name": "Asturias"}).json()["id"]
+
+    def inside() -> set[str]:
+        items = owner.get(f"{api}/assets", params={"album_id": album}).json()["items"]
+        return {x["id"] for x in items}
+
+    def pending() -> int:
+        return int(owner.get(f"{api}/counters").json()["pending_review"])
+
+    new = make_jpeg(tmp_path / "nueva.jpg", pattern=1)
+    location = tus_create(owner, space, new, album=album).headers["location"]
+    sent = tus_patch(owner, location, new.read_bytes(), 0)
+    assert inside() == {sent.headers["carrete-asset-id"]}
+    assert pending() == 0  # ya está colocada: no espera en Revisar
+
+    # La que ya estaba no se manda otra vez, pero entra en el álbum (y así deja de estar pendiente).
+    old = make_jpeg(tmp_path / "vieja.jpg", pattern=2)
+    old_id = upload(owner, space, old)
+    assert pending() == 1
+    for _ in range(2):
+        again = tus_create(owner, space, old, album=album)
+        assert again.status_code == 409 and again.json()["code"] == "duplicate"
+    assert inside() == {sent.headers["carrete-asset-id"], old_id}
+    assert pending() == 0
+
+    # Un álbum de otro espacio no recibe nada.
+    foreign = owner.post(f"/api/v1/spaces/{other}/albums", json={"name": "Ajeno"}).json()["id"]
+    assert tus_create(owner, space, old, album=foreign).status_code == 409
+    assert owner.get(f"/api/v1/spaces/{other}/albums/{foreign}").json()["count"] == 0
 
 
 def test_malformed_uploads_are_refused(owner: Person, tmp_path: Path) -> None:

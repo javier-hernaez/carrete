@@ -19,6 +19,7 @@ class AlbumOut(BaseModel):
     id: uuid.UUID
     name: str
     description: str | None
+    notes: str | None  # solo para los miembros: no va en el enlace público
     count: int
     cover_asset_id: uuid.UUID | None
     sort_mode: Literal["date", "manual"]
@@ -36,6 +37,7 @@ class AlbumIn(BaseModel):
 class AlbumPatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
+    notes: str | None = Field(default=None, max_length=5000)
     cover_asset_id: uuid.UUID | None = None
     sort_mode: Literal["date", "manual"] | None = None
 
@@ -52,6 +54,7 @@ def _out(summary: albums.AlbumSummary, shared: set[uuid.UUID]) -> AlbumOut:
         id=a.id,
         name=a.name,
         description=a.description,
+        notes=a.notes,
         count=summary.count,
         cover_asset_id=summary.cover_asset_id,
         sort_mode=a.sort_mode,  # type: ignore[arg-type]
@@ -98,6 +101,7 @@ def update_album(
         current.user,
         name=body.name,
         description=body.description,
+        notes=body.notes,
         cover_asset_id=body.cover_asset_id,
         sort_mode=body.sort_mode,
         request=info,
