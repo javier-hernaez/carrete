@@ -14,6 +14,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
   y la luz; se reparte por meses, días y horas, y no repite escena. Todo se calcula en el propio equipo.
 - Si se borra o se descarta algo que salía, el vídeo deja de verse hasta que se rehace.
 
+### Corregido
+
+- Una miniatura o vista previa que se quedó vacía por un apagón se rehace sola desde el original (se mira una vez al
+  día), y lo que se genera se asegura en el disco antes de darlo por hecho. El original nunca estuvo afectado.
+- El resumen del año ya no falla entero porque una foto no se pueda leer, y si falla se vuelve a intentar al día
+  siguiente.
+
 ### Seguridad
 
 - Fallar a propósito con el nombre de alguien ya no lo deja fuera: donde tiene una sesión abierta puede volver

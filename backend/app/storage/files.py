@@ -75,6 +75,15 @@ class Storage:
         return dest
 
 
+def flush_dir(folder: Path) -> None:
+    """Obliga a que lo recién escrito en una carpeta esté en el disco. Sin esto, un apagón justo después
+    deja los ficheros con su nombre y vacíos."""
+    for path in folder.iterdir():
+        if path.is_file():
+            _fsync_file(path)
+    _fsync_dir(folder)
+
+
 def _check_sha(value: str) -> None:
     if len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
         raise ValueError("SHA-256 no válido")

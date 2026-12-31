@@ -162,13 +162,14 @@ def season(today: date) -> int | None:
 
 
 def offer(db: Session, today: date | None = None) -> int:
-    """Prepara el del año que acaba en los espacios que aún no lo tienen."""
+    """Prepara el del año que acaba en los espacios que aún no lo tienen, o donde ayer falló."""
     year = season(today or datetime.now().date())  # noqa: DTZ005  # el día de aquí
     if year is None:
         return 0
     started = 0
     for space_id in db.scalars(select(Space.id).where(Space.archived_at.is_(None))):
-        if find(db, space_id, year) is None and total_items(db, space_id, year) >= OFFER_FROM:
+        review = find(db, space_id, year)
+        if (review is None or review.state == "failed") and total_items(db, space_id, year) >= OFFER_FROM:
             request(db, space_id, year)
             started += 1
     return started
@@ -300,9 +301,13 @@ def build(db: Session, storage: Storage, review_id: uuid.UUID) -> None:
             if path.is_file() and (asset.duration_ms or 0) >= CLIP_MIN_MS:
                 clips[asset.id], scores[asset.id] = path, said
             continue
-        path = rotated(folder / "preview.webp", asset.rotation)
-        if path.is_file():
-            previews[asset.id], scores[asset.id] = path, said + quality(path)
+        try:
+            path = rotated(folder / "preview.webp", asset.rotation)
+            scores[asset.id] = said + quality(path)
+        except _vips().Error:  # falta o está a medias: el vídeo sale sin ella
+            log.warning("Vista previa ilegible", extra={"asset_id": str(asset.id)})
+            continue
+        previews[asset.id] = path
 
     photos = [a for a, _ in usable if a.id in previews]
     videos = [a for a, _ in usable if a.id in clips]
