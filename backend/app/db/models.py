@@ -660,6 +660,32 @@ class Export(Base):
     )
 
 
+class YearReview(TimestampMixin, Base):
+    """Resumen de un año de un espacio: las fotos elegidas y el estado de su vídeo."""
+
+    __tablename__ = "year_reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    space_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("spaces.id", ondelete="CASCADE"), nullable=False
+    )
+    year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    state: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    # Lo que sale en el vídeo, en orden, y lo que alguien ha quitado: identificadores de elementos.
+    picks: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'"))
+    excluded: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'"))
+    # Cuántos elementos tenía el año al montarlo: así se sabe si después han llegado más.
+    total_items: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    duration_ms: Mapped[int | None] = mapped_column(BigInteger)
+    error: Mapped[str | None] = mapped_column(Text)
+    built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("state IN ('queued', 'running', 'ready', 'failed')", name="state_valid"),
+        UniqueConstraint("space_id", "year"),
+    )
+
+
 class Import(Base):
     """Importación de un ZIP (WhatsApp, Google Takeout) o de una carpeta del servidor."""
 

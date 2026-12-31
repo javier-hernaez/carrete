@@ -1643,6 +1643,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/spaces/{space_id}/years/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Year Review */
+        get: operations["year_review_api_v1_spaces__space_id__years__year__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/spaces/{space_id}/years/{year}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Year Video */
+        get: operations["year_video_api_v1_spaces__space_id__years__year__video_get"];
+        put?: never;
+        /** Build Year Video */
+        post: operations["build_year_video_api_v1_spaces__space_id__years__year__video_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads": {
         parameters: {
             query?: never;
@@ -3100,6 +3135,63 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** YearAlbum */
+        YearAlbum: {
+            /** Count */
+            count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** YearDay */
+        YearDay: {
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** YearMonth */
+        YearMonth: {
+            /** Count */
+            count: number;
+            /** Month */
+            month: number;
+        };
+        /** YearOut */
+        YearOut: {
+            /** Albums */
+            albums: components["schemas"]["YearAlbum"][];
+            busiest: components["schemas"]["YearDay"] | null;
+            /** Days */
+            days: number;
+            /** Months */
+            months: components["schemas"]["YearMonth"][];
+            /** People */
+            people: components["schemas"]["YearPerson"][];
+            /** Photos */
+            photos: number;
+            /** Picks */
+            picks: components["schemas"]["AssetOut"][];
+            video: components["schemas"]["YearVideo"] | null;
+            /** Videos */
+            videos: number;
+            /** Year */
+            year: number;
+        };
+        /** YearPerson */
+        YearPerson: {
+            /** Count */
+            count: number;
+            /** Name */
+            name: string | null;
+        };
         /** YearStats */
         YearStats: {
             /** Photos */
@@ -3108,6 +3200,34 @@ export interface components {
             videos: number;
             /** Year */
             year: number;
+        };
+        /** YearVideo */
+        YearVideo: {
+            /** Available */
+            available: boolean;
+            /** Built At */
+            built_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Excluded */
+            excluded: number;
+            /** New Items */
+            new_items: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "ready" | "failed";
+        };
+        /** YearVideoIn */
+        YearVideoIn: {
+            /** Exclude */
+            exclude?: string[];
+            /**
+             * Reset
+             * @default false
+             */
+            reset: boolean;
         };
     };
     responses: never;
@@ -6427,6 +6547,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    year_review_api_v1_spaces__space_id__years__year__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    year_video_api_v1_spaces__space_id__years__year__video_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                space_id: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_year_video_api_v1_spaces__space_id__years__year__video_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YearVideoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
             };
             /** @description Validation Error */
             422: {

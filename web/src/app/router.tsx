@@ -21,6 +21,7 @@ import { DiscardedPage } from "../features/review/DiscardedPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { MapPage } from "../features/map/MapPage";
 import { TagsPage } from "../features/tags/TagsPage";
+import { YearPage } from "../features/year/YearPage";
 import { MorePage, NotFoundPage } from "./pages";
 
 export const routes: RouteObject[] = [
@@ -57,6 +58,7 @@ export const routes: RouteObject[] = [
           { path: "exportar", element: <ExportPage /> },
           { path: "etiquetas", element: <TagsPage /> },
           { path: "estadisticas", element: <StatsPage /> },
+          { path: "resumen/:year?", element: <YearPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },
