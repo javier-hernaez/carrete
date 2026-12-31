@@ -34,7 +34,7 @@ export function FolderTip({
           Júntalas antes en una carpeta y súbela entera.{" "}
           {app
             ? `Así van todas de una vez: sueltas, Android solo deja elegir ${limit ?? "unas cuantas"} de cada vez.`
-            : "Así no se te queda ninguna atrás y, al terminar, puedes crear un álbum con su nombre."}
+            : "Así no se te queda ninguna atrás y, puedes hacer un álbum con su nombre."}
         </p>
         <ol>
           <li>

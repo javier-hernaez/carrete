@@ -16,12 +16,22 @@ export function UploadStatus() {
   const { pathname } = useLocation();
   useWakeLock(running);
 
-  const finished = items.filter((i) => i.status === "done").length;
+  // Una que ya estaba también cambia algo si se subía a un álbum: ha entrado en él.
+  const finished = items.filter((i) => i.status === "done" || (i.status === "duplicate" && i.albumId)).length;
   useEffect(() => {
     if (running || finished === 0) return;
-    for (const key of ["assets", "counters", "albums"])
+    for (const key of ["assets", "counters", "albums", "album", "tags"])
       void queryClient.invalidateQueries({ queryKey: [key] });
   }, [running, finished, queryClient]);
+
+  // La app acaba de crear álbumes con las carpetas elegidas.
+  useEffect(() => {
+    const onAlbums = () => void queryClient.invalidateQueries({ queryKey: ["albums"] });
+    window.addEventListener("carrete-albumes", onAlbums);
+    return () => {
+      window.removeEventListener("carrete-albumes", onAlbums);
+    };
+  }, [queryClient]);
 
   if (pathname === "/subir") return null;
   const failed = items.filter((i) => i.status === "error").length;

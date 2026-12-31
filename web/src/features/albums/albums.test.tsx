@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { mockApi, renderAt, SPACE_A } from "../../test/render";
 import { makeAsset } from "../photos/photos.test";
+import { chaptersOf } from "./chapters";
 import { albumRange } from "./range";
 
 const ALBUM = {
@@ -28,13 +29,71 @@ describe("álbumes", () => {
     renderAt("/albumes");
     expect(
       await screen.findByRole("link", {
-        name: /Asturias\s*2 elementos\s*12 de agosto de 2025 – 15 de agosto de 2025/,
+        name: /Asturias\s*12 – 15 de agosto de 2025 · 2 elementos/,
       }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Nuevo" }));
     await user.type(await screen.findByLabelText("Nombre"), "Boda");
     await user.click(screen.getByRole("button", { name: "Crear" }));
     expect(await screen.findByRole("heading", { name: "Este álbum está vacío" })).toBeInTheDocument();
+  });
+
+  it("los ordena por la línea temporal, con el año delante, y enseña sus notas", async () => {
+    const on = (id: string, name: string, last: string | null, notes: string | null = null) => ({
+      ...ALBUM,
+      id,
+      name,
+      notes,
+      first: last,
+      last,
+    });
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums`]: [
+        on("a", "Lisboa", "2024-03-02T10:00:00"),
+        on("b", "Asturias", "2025-08-15T20:00:00", "Volver en otoño"),
+        on("c", "Navidad", "2025-12-25T20:00:00"),
+        on("d", "Por llenar", null),
+      ],
+    });
+    renderAt("/albumes");
+    const main = await screen.findByRole("main");
+    await within(main).findByRole("heading", { name: "2025" });
+    expect(
+      within(main)
+        .getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent),
+    ).toEqual(["Sin fotos aún", "2025", "2024"]);
+    expect(
+      within(main)
+        .getAllByRole("link")
+        .map((l) => l.getAttribute("href")),
+    ).toEqual(["/albumes/d", "/albumes/c", "/albumes/b", "/albumes/a"]);
+    expect(within(main).getByRole("link", { name: /Volver en otoño/ })).toBeInTheDocument();
+  });
+
+  it("guarda notas y las enseña en el álbum", async () => {
+    let notes: string | null = null;
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums/al1`]: () => ({ ...ALBUM, notes }),
+      [`PATCH /api/v1/spaces/${SPACE_A}/albums/al1`]: (init: RequestInit) => {
+        notes = (JSON.parse(init.body as string) as { notes: string }).notes || null;
+        return { ...ALBUM, notes };
+      },
+      [`/api/v1/spaces/${SPACE_A}/assets`]: { items: [makeAsset(0), makeAsset(1)], next_cursor: null },
+    });
+    const user = userEvent.setup();
+    renderAt("/albumes/al1");
+    await user.click(await screen.findByRole("button", { name: "Añadir notas" }));
+    const dialog = await screen.findByRole("dialog", { name: "Notas del álbum" });
+    expect(within(dialog).getByText(/No salen en el enlace público/)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Notas"), "Hotel junto al río");
+    await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Hotel junto al río")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Añadir notas" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editar las notas" }));
+    await user.clear(await screen.findByLabelText("Notas", { selector: "textarea" }));
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByRole("button", { name: "Añadir notas" })).toBeInTheDocument();
   });
 
   it("edita, cambia el orden, quita fotos y se elimina sin borrar fotos", async () => {
@@ -97,8 +156,8 @@ describe("álbumes", () => {
     mockApi({
       [`/api/v1/spaces/${SPACE_A}/albums/al1`]: ALBUM,
       [`/api/v1/spaces/${SPACE_A}/tags`]: (_: RequestInit, url: URL) => {
-        expect(url.searchParams.get("album_id")).toBe("al1");
-        return [{ id: "t1", name: "Personas", count: 1 }];
+        const inside = url.searchParams.get("album_id") === "al1";
+        return [{ id: "t1", name: "Personas", count: inside ? 1 : 7 }];
       },
       [`/api/v1/spaces/${SPACE_A}/assets`]: (_: RequestInit, url: URL) => {
         calls.push(url);
@@ -116,8 +175,61 @@ describe("álbumes", () => {
     );
   });
 
+  it("«Personas» está siempre, y si no hay ninguna explica cómo marcarlas", async () => {
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums/al1`]: ALBUM,
+      [`/api/v1/spaces/${SPACE_A}/tags`]: (_: RequestInit, url: URL) =>
+        url.searchParams.get("album_id")
+          ? [{ id: "t2", name: "Humor", count: 1 }]
+          : [
+              { id: "t2", name: "Humor", count: 4 },
+              { id: "t1", name: "Personas", count: 7 },
+              { id: "t3", name: "Paisajes", count: 2 },
+            ],
+      [`/api/v1/spaces/${SPACE_A}/assets`]: (_: RequestInit, url: URL) => ({
+        items: url.searchParams.get("tag_id") ? [] : [makeAsset(0)],
+        next_cursor: null,
+      }),
+    });
+    const user = userEvent.setup();
+    renderAt("/albumes/al1");
+    const group = await screen.findByRole("group", { name: "Filtrar el álbum por etiqueta" });
+    const people = await within(group).findByRole("button", { name: /Personas/ });
+    expect(within(group).getAllByRole("button")[0]).toBe(people);
+    expect(people).toHaveTextContent("Personas0");
+    expect(within(group).queryByRole("button", { name: /Paisajes/ })).not.toBeInTheDocument();
+    await user.click(people);
+    expect(await screen.findByRole("heading", { name: "Aún no hay fotos con «Personas»" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Ver todo el álbum" }));
+    expect(await screen.findByRole("button", { name: /^Foto del/ })).toBeInTheDocument();
+  });
+
+  it("junta en un tramo los días con pocas fotos y respeta los grandes", () => {
+    const on = (day: string, count: number) =>
+      Array.from({ length: count }, () => ({ ...makeAsset(0), taken_at: `${day}T10:00:00` }));
+    const items = [
+      ...on("2025-08-15", 8),
+      ...on("2025-08-14", 2),
+      ...on("2025-08-12", 5),
+      ...on("2025-07-30", 1),
+    ];
+    expect(chaptersOf(items, false)).toEqual([
+      { day: "2025-08-15", count: 8 },
+      { day: "2025-08-14", count: 7, label: "12 – 14 de agosto de 2025" },
+      { day: "2025-07-30", count: 1 },
+    ]);
+    expect(chaptersOf(items, true)).toEqual([{ day: "2025-08-15", count: 16, label: null }]);
+    expect(chaptersOf([], false)).toEqual([]);
+  });
+
   it("formatea el rango de fechas", () => {
     expect(albumRange("2025-08-12T10:00:00", "2025-08-12T23:00:00")).toBe("12 de agosto de 2025");
+    expect(albumRange("2025-08-12T10:00:00", "2025-09-03T23:00:00")).toBe(
+      "12 de agosto – 3 de septiembre de 2025",
+    );
+    expect(albumRange("2024-12-30T10:00:00", "2025-01-02T23:00:00")).toBe(
+      "30 de diciembre de 2024 – 2 de enero de 2025",
+    );
     expect(albumRange(null, null)).toBe("");
   });
 });

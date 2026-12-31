@@ -13,7 +13,7 @@ export const es = {
   "photos.empty.text":
     "Cuando subas fotos y vídeos aparecerán aquí, ordenados por fecha, aunque vengan de WhatsApp.",
   "review.empty.title": "Nada que revisar",
-  "review.empty.text": "Lo que se suba entra aquí para decidir, de una en una, qué vale y qué no.",
+  "review.empty.text": "Lo que se suba sin álbum entra aquí para decidir, de una en una, qué vale y qué no.",
   "albums.empty.title": "Aún no hay álbumes",
   "albums.empty.text": "Agrupa las fotos de un viaje o de un día y arrástralas a su álbum.",
   "map.empty.title": "El mapa está vacío",

@@ -4,7 +4,7 @@ import type { AssetItem } from "../../api/client";
 import { thumbHashToPlaceholder } from "../../media/thumbhash";
 import { formatDuration } from "./format";
 import styles from "./photos.module.css";
-import { thumbUrl } from "./source";
+import { previewUrl, thumbUrl } from "./source";
 
 interface ThumbProps {
   asset: AssetItem;
@@ -15,6 +15,8 @@ interface ThumbProps {
   onSelect?: ((event: { shiftKey: boolean }) => void) | undefined;
   /** Posición en la cuadrícula: la usa la pulsación larga (que gestiona la cuadrícula) para saber qué foto es. */
   index: number;
+  /** Se ve grande: con la vista previa en vez de la miniatura. */
+  large?: boolean;
 }
 
 /**
@@ -29,6 +31,7 @@ export const Thumb = memo(function Thumb({
   onActivate,
   onSelect,
   index,
+  large = false,
 }: ThumbProps) {
   const placeholder = useMemo(() => thumbHashToPlaceholder(asset.thumbhash), [asset.thumbhash]);
   const [loaded, setLoaded] = useState(false);
@@ -63,7 +66,7 @@ export const Thumb = memo(function Thumb({
       >
         {ready && (
           <img
-            src={thumbUrl(asset)}
+            src={large ? previewUrl(asset) : thumbUrl(asset)}
             alt=""
             loading="lazy"
             decoding="async"
