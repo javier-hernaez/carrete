@@ -13,6 +13,8 @@ import { AppQueue } from "./AppQueue";
 import { filesFromDataTransfer, filesFromInput } from "./folders";
 import { uploadQueue, type QueueItem } from "./queue";
 import { FolderAlbums, Imports } from "./FolderAlbums";
+import { FolderTip } from "./FolderTip";
+import { folderTipHidden } from "./tip";
 import { useUploadQueue } from "./useUploadQueue";
 import styles from "./upload.module.css";
 
@@ -29,6 +31,7 @@ export function UploadPage() {
   const { space } = useSession();
   const { items, running } = useUploadQueue();
   const [dragging, setDragging] = useState(false);
+  const [tip, setTip] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const bridge = androidBridge();
@@ -47,6 +50,11 @@ export function UploadPage() {
   const add = (list: { file: File; relativePath: string | null }[]) => {
     uploadQueue.add(list, space.id);
   };
+  const pickPhotos = () => (bridge ? bridge.pickPhotos(space.id) : files.current?.click());
+  const pickFolder = () => (bridge ? bridge.pickFolder?.(space.id) : folder.current?.click());
+  // Solo donde se pueden elegir carpetas: en el navegador de un móvil el consejo no serviría de nada.
+  const folders = bridge ? !!bridge.pickFolder : !mobile;
+  const startPhotos = () => (folders && !folderTipHidden() ? setTip(true) : pickPhotos());
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
@@ -81,11 +89,11 @@ export function UploadPage() {
         <div className={styles.buttons}>
           {bridge ? (
             <>
-              <Button variant="primary" icon="photos" onClick={() => bridge.pickPhotos(space.id)}>
+              <Button variant="primary" icon="photos" onClick={startPhotos}>
                 Elegir fotos
               </Button>
-              {bridge.pickFolder && (
-                <Button icon="albums" onClick={() => bridge.pickFolder?.(space.id)}>
+              {folders && (
+                <Button icon="albums" onClick={pickFolder}>
                   Elegir una carpeta
                 </Button>
               )}
@@ -95,11 +103,11 @@ export function UploadPage() {
             </>
           ) : (
             <>
-              <Button variant="primary" icon="photos" onClick={() => files.current?.click()}>
+              <Button variant="primary" icon="photos" onClick={startPhotos}>
                 Elegir fotos y vídeos
               </Button>
-              {!mobile && (
-                <Button icon="albums" onClick={() => folder.current?.click()}>
+              {folders && (
+                <Button icon="albums" onClick={pickFolder}>
                   Elegir una carpeta
                 </Button>
               )}
@@ -146,6 +154,15 @@ export function UploadPage() {
         />
       </div>
 
+      {tip && (
+        <FolderTip
+          app={!!bridge}
+          limit={bridge?.pickLimit?.()}
+          onFolder={pickFolder}
+          onPhotos={pickPhotos}
+          onClose={() => setTip(false)}
+        />
+      )}
       <AppQueue />
       <Imports spaceId={space.id} />
       {total > 0 && (
