@@ -124,6 +124,12 @@ class UploaderTest {
         assertEquals("/albumes", UploadWorker.resultPath(listOf(item, item.copy(albumId = "otro"))))
         assertEquals("/revisar", UploadWorker.resultPath(listOf(item, item.copy(albumId = null))))
         assertEquals("/revisar", UploadWorker.resultPath(listOf(item.copy(albumId = null))))
+        // Y la app acepta abrir cualquiera de ellas: si no, tocar el aviso no llevaría a ningún sitio.
+        val (one, other) = List(2) { item.copy(albumId = java.util.UUID.randomUUID().toString()) }
+        for (group in listOf(listOf(one), listOf(one, other), listOf(item.copy(albumId = null)))) {
+            val path = UploadWorker.resultPath(group)
+            assertEquals(path, MainActivity.allowedPath(path))
+        }
     }
 
     @Test

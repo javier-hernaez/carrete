@@ -698,10 +698,11 @@ class MainActivity : ComponentActivity(), BridgeHost {
         private const val STATE_SPACE = "espacio"
         private const val STATE_ALBUM = "album"
         const val BACKUP_PATH = "/ajustes#copia-automatica"
-        private val PATHS = setOf("/", "/subir", "/revisar", BACKUP_PATH)
+        private val PATHS = setOf("/", "/subir", "/revisar", "/albumes", BACKUP_PATH)
+        private val ALBUM = Regex("/albumes/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
         /** La pantalla que pide un aviso o un atajo. Otra app también puede abrir esta: solo valen las conocidas. */
-        fun allowedPath(path: String?): String? = path?.takeIf { it in PATHS }
+        fun allowedPath(path: String?): String? = path?.takeIf { it in PATHS || ALBUM.matches(it) }
 
         private fun requestedPath(intent: Intent?): String? = allowedPath(intent?.getStringExtra(EXTRA_PATH))
     }
