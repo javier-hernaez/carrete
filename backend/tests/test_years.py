@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import subprocess
 import uuid
+from collections import Counter
+from collections.abc import Iterator, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -15,7 +17,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.db.models import Asset, Blob, Job, YearReview
 from app.jobs.worker import Worker
-from app.media import reel
+from app.media import motion, reel
+from app.media.process import MediaError
 from app.services import years
 from app.storage.files import Storage
 from tests.helpers import Person, invite, join
@@ -35,11 +38,18 @@ def test_shares_favours_the_big_ones_without_starving_the_rest() -> None:
     assert years.shares([], 5) == []
 
 
-def fake(n: int, *, phash: int | None = None, favorite: bool = False, day: int = 1) -> Asset:
-    when = datetime(2026, 5, day, 10) + timedelta(minutes=n)
+def fake(n: int, *, phash: int | None = None, favorite: bool = False, day: int = 1, month: int = 5) -> Asset:
+    when = datetime(2026, month, day, 10) + timedelta(minutes=n)
     # Huellas muy distintas entre sí salvo que se pida lo contrario.
     code = phash if phash is not None else (n * 0x9E3779B97F4A7C15) & 0x7FFFFFFFFFFFFFFF
-    return Asset(id=uuid.UUID(int=n + 1), taken_at_local=when, phash=code, is_favorite=favorite, kind="photo")
+    return Asset(
+        id=uuid.UUID(int=1000 * month + n + 1),
+        taken_at_local=when,
+        taken_at_source="exif",
+        phash=code,
+        is_favorite=favorite,
+        kind="photo",
+    )
 
 
 def test_spread_covers_the_day_and_skips_near_duplicates() -> None:
@@ -93,38 +103,174 @@ def probe(path: Path) -> dict[str, object]:
     return json.loads(subprocess.run(args, capture_output=True, check=True).stdout)
 
 
-def test_reel_joins_cards_photos_and_clips(tmp_path: Path) -> None:
+LONG = "Un álbum con un nombre larguísimo que no cabe en una sola línea <b> & «más»"
+
+
+def every_scene(tmp_path: Path) -> list[reel.Scene]:
     tall = make_jpeg(tmp_path / "alta.jpg", size=(600, 800))
     wide = make_jpeg(tmp_path / "ancha.jpg", size=(800, 600))
-    short = make_video(tmp_path / "corto.mp4", seconds=1.0)  # más corto que su trozo: se completa
-    scenes: list[reel.Scene] = [
-        reel.Card("2026", ("Tú & yo <b>",), accent=True),
-        reel.Stills((tall,)),
-        reel.Stills((wide, wide)),
-        reel.Clip(short, 0.0, 2.0),
+    short = make_video(tmp_path / "corto.mp4", seconds=1.0)  # más corto que su plano: se completa
+    broken = tmp_path / "vacia.webp"
+    broken.write_bytes(b"")
+    some = (tall, wide, broken)
+    return [
+        reel.Opening(2026, LONG, some),
+        reel.Count(12345, "fotos", ("y 1 vídeo", "en 87 días distintos"), some),
+        reel.Months((0, 0, 3, 0, 0, 0, 0, 0, 9, 0, 0, 1), years.MONTHS),
+        reel.Shot((tall,), 2, "3 de septiembre", reel.Chapter("Septiembre", (LONG, LONG))),
+        reel.Shot((wide, wide), 3, "4 de septiembre"),
+        reel.Shot(reel.Clip(short, 0.0), 4, "5 de septiembre"),
+        reel.Hours((0,) * 23 + (5,), "11", "de la noche"),
+        reel.Busiest("30 de septiembre", "84 fotos y 11 vídeos", some * 3, 7),
+        reel.Albums((reel.Album(LONG, "9 fotos", tall), reel.Album("Otro", "1 foto", broken))),
+        reel.Closing(2026, LONG, (("12.345", "fotos"), ("1", "vídeo")), ((LONG, "el álbum más grande"),), ()),
     ]
+
+
+def test_reel_plays_every_scene_and_leaves_nothing_behind(tmp_path: Path) -> None:
+    scenes = every_scene(tmp_path)
     target = tmp_path / "videos" / "resumen.mp4"
     duration = reel.render(scenes, target)
     info = probe(target)
     (stream,) = info["streams"]  # type: ignore[misc]
     assert (stream["width"], stream["height"], stream["codec_name"]) == (1080, 1920, "h264")
-    assert int(stream["nb_read_frames"]) == round(duration / 1000 * reel.FPS)
-    assert abs(float(info["format"]["duration"]) * 1000 - duration) < 100  # type: ignore[index]
-    # Se ve entero sin un solo error y no quedan trozos sueltos.
+    # Cada plano dura lo que dice: si no, los cortes no caerían en el pulso.
+    assert int(stream["nb_read_frames"]) == sum(s.frames for s in scenes) == round(duration * reel.FPS / 1000)
+    assert all(s.frames % reel.BEAT == 0 for s in scenes)
     decode = ["ffmpeg", "-v", "error", "-i", str(target), "-f", "null", "-"]
     assert subprocess.run(decode, capture_output=True, check=True).stderr == b""
     assert [p.name for p in target.parent.iterdir()] == ["resumen.mp4"]
 
 
-def test_long_names_stay_inside_the_frame() -> None:
-    card = reel.Card("Septiembre", ("Un álbum con un nombre larguísimo que no cabe en una sola línea " * 3,))
-    image = reel._card(card)
-    assert (image.width, image.height) == (reel.WIDTH, reel.HEIGHT)
-    border = image.crop(reel.WIDTH - reel.MARGIN + 2, 0, reel.MARGIN - 2, reel.HEIGHT)
-    assert border.max() == 0
+def test_a_video_that_cannot_be_read_fails_with_its_reason(tmp_path: Path) -> None:
+    broken = tmp_path / "roto.mp4"
+    broken.write_bytes(b"nada")
+    with pytest.raises(MediaError, match="ffmpeg falló"):
+        reel.render([reel.Shot(reel.Clip(broken, 0.0))], tmp_path / "v.mp4")
+    assert not (tmp_path / "v.mp4").exists()
+
+
+def test_long_names_stay_inside_the_frame(tmp_path: Path) -> None:
+    """Con el nombre más largo, los márgenes siguen del color del fondo en el último cuadro."""
+    for scene in every_scene(tmp_path):
+        if not isinstance(scene, reel.Months | reel.Hours | reel.Albums | reel.Closing):
+            continue
+        last = None
+        for last in scene.play():  # noqa: B007
+            pass
+        assert (last.width, last.height, last.bands) == (reel.WIDTH, reel.HEIGHT, 3)
+        edge = last.crop(reel.WIDTH - reel.MARGIN + 2, 0, reel.MARGIN - 2, 440)
+        assert edge.hist_find().max() == edge.width * edge.height, type(scene).__name__
+
+
+def test_the_name_of_every_month_fills_the_width() -> None:
+    for month in years.MONTHS:
+        size, wide = motion.fit(month, reel.ROOM, 330)
+        width = motion.text(month, size, motion.BLACK_WEIGHT, wide).width
+        assert reel.ROOM * 0.93 <= width <= reel.ROOM, month
+
+
+def test_the_wheels_stop_at_the_figure() -> None:
+    dial = reel._Dial(90)
+    stopped = dial.over(motion.canvas(reel.YELLOW), 100, 1.0)
+    zero = dial.wheel.crop(0, 0, dial.cell, dial.height)
+    expected = motion.paint(motion.canvas(reel.YELLOW), zero, reel.INK, reel.MARGIN + dial.cell, 100)
+    area = (reel.MARGIN + dial.cell, 100, dial.cell, dial.height)
+    assert (stopped.crop(*area) - expected.crop(*area)).abs().max() == 0
+
+
+# --- Guion -----------------------------------------------------------------------------------------------
+
+
+def test_hours_are_said_as_people_say_them() -> None:
+    said = {h: " ".join(years.hour_text(h)) for h in (0, 1, 7, 12, 13, 19, 21, 23)}
+    assert said == {
+        0: "12 de la madrugada",
+        1: "1 de la madrugada",
+        7: "7 de la mañana",
+        12: "12 del mediodía",
+        13: "1 de la tarde",
+        19: "7 de la tarde",
+        21: "9 de la noche",
+        23: "11 de la noche",
+    }
+
+
+def story(assets: list[Asset], albums: int = 0) -> list[reel.Scene]:
+    per_month, per_day = (
+        Counter(a.taken_at_local.month for a in assets),
+        Counter(a.taken_at_local.date() for a in assets),
+    )
+    day, most = per_day.most_common(1)[0]
+    figs = {
+        "photos": len(assets),
+        "videos": 0,
+        "days": len(per_day),
+        "months": [{"month": m, "count": per_month[m]} for m in range(1, 13)],
+        "busiest": {"day": day, "count": most, "photos": most, "videos": 0},
+        "albums": [
+            {"id": uuid.uuid4(), "name": f"Álbum {n}", "count": 5 + n, "videos": 1} for n in range(albums)
+        ],
+    }
+    paths = {a.id: Path(f"/{a.id}") for a in assets}
+    look = years.Look(thumbs=paths, previews=paths, clips={}, covers={})
+    return years.storyboard(2026, "Pareja", figs, assets, assets[::5], look, {})
+
+
+def kinds(scenes: list[reel.Scene]) -> list[str]:
+    return [type(s).__name__ for s in scenes if not isinstance(s, reel.Shot)]
+
+
+def test_figures_that_say_nothing_are_left_out() -> None:
+    few = [fake(n) for n in range(6)]
+    assert kinds(story(few)) == ["Opening", "Count", "Closing"]
+    many = [fake(n, month=m, day=1 + n // 9) for m in (3, 5, 8) for n in range(20)]
+    scenes = story(many, albums=2)
+    assert kinds(scenes) == ["Opening", "Count", "Months", "Busiest", "Hours", "Albums", "Closing"]
+    closing = scenes[-1]
+    assert isinstance(closing, reel.Closing)
+    assert closing.facts == (
+        ("Marzo", "el mes con más fotos"),
+        ("1 de marzo", "el día con más fotos"),
+        ("Las 10 de la mañana", "la hora con más fotos"),
+        ("Álbum 1", "el álbum más grande"),
+    )
+    sheet = next(s for s in scenes if isinstance(s, reel.Busiest))
+    assert sheet.count == "9 fotos" and sheet.thumbs[sheet.marked] == Path(f"/{many[0].id}")
+
+
+def test_photos_of_a_month_keep_their_order_and_say_their_days() -> None:
+    def shape(asset: Asset, wide: int) -> Asset:
+        asset.width, asset.height = (4, 3) if wide else (3, 4)
+        return asset
+
+    chosen = [shape(fake(n, day=d), w) for n, d, w in ((0, 2, 1), (1, 4, 0), (2, 5, 1), (3, 6, 1), (4, 9, 0))]
+    paths = {a.id: Path(f"/{a.id}") for a in chosen}
+    look = years.Look(thumbs=paths, previews=paths, clips={}, covers={})
+    shots = [s for s in years._month(5, chosen, look, {}) if isinstance(s, reel.Shot)]
+    assert [s.caption for s in shots] == ["2 y 5 de mayo", "4 de mayo", "6 de mayo", "9 de mayo"]
+    assert [bool(s.chapter) for s in shots] == [True, False, False, False]
+
+
+def test_a_full_year_stays_around_a_minute() -> None:
+    year = [fake(n, month=m, day=1 + n) for m in range(1, 13) for n in range(12)]
+    scenes = story(year, albums=5)
+    assert len([s for s in scenes if isinstance(s, reel.Shot) and s.chapter]) == 12
+    assert reel.seconds_of(scenes) < 75
 
 
 # --- API -------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Uno de cada diez cuadros: aquí se mira qué sale y cuándo, no cómo se mueve."""
+    every = reel.frames_of
+
+    def some(scenes: Sequence[reel.Scene]) -> Iterator[object]:
+        return (frame for n, frame in enumerate(every(scenes)) if n % 10 == 0)
+
+    monkeypatch.setattr(reel, "frames_of", some)
 
 
 def fill(owner: Person, space: str, tmp_path: Path) -> list[str]:
@@ -141,6 +287,7 @@ def fill(owner: Person, space: str, tmp_path: Path) -> list[str]:
     return ids
 
 
+@pytest.mark.usefixtures("quick")
 def test_year_review_from_upload_to_video(
     owner: Person, worker: Worker, tmp_path: Path, media_settings: Settings, sessions: sessionmaker[Session]
 ) -> None:
@@ -205,6 +352,7 @@ def test_year_review_from_upload_to_video(
     assert list(storage.years.iterdir()) == []
 
 
+@pytest.mark.usefixtures("quick")
 def test_doubtful_dates_only_when_there_is_nothing_better(
     owner: Person, worker: Worker, tmp_path: Path
 ) -> None:
@@ -258,6 +406,7 @@ def test_a_broken_build_is_marked_and_can_be_retried(
         assert tasks.build_year_retry(db, payload) is False
 
 
+@pytest.mark.usefixtures("quick")
 def test_an_empty_preview_does_not_stop_the_video_and_gets_repaired(
     owner: Person, worker: Worker, tmp_path: Path, media_settings: Settings, sessions: sessionmaker[Session]
 ) -> None:
