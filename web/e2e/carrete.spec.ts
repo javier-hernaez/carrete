@@ -369,6 +369,18 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   expect(await download.failure()).toBeNull();
   expect(download.suggestedFilename()).toBe("Pareja.zip");
 
+  // Resumen del año: se encarga, el worker monta el vídeo y se puede descargar
+  const year = new Date().getFullYear();
+  await page.goto(`/resumen/${year}`);
+  await page.getByRole("button", { name: "Hacer el vídeo" }).click();
+  await expect(page.getByRole("link", { name: "Descargar el vídeo" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("region", { name: "Mes a mes" })).toBeVisible();
+  await expectAccessible(page);
+  const src = await page.locator("video").getAttribute("src");
+  const video = await page.request.get(src ?? "");
+  expect(video.headers()["content-type"]).toBe("video/mp4");
+  expect((await video.body()).length).toBeGreaterThan(10_000);
+
   // PWA instalable: manifiesto e iconos, y el service worker registrado
   const manifest = (await (await page.request.get("/manifest.webmanifest")).json()) as {
     icons: { sizes: string }[];

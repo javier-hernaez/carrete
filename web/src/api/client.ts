@@ -34,6 +34,7 @@ export type Share = S["ShareOut"];
 export type Comment = S["CommentOut"];
 export type Memories = S["MemoriesOut"];
 export type SpaceStats = S["StatsOut"];
+export type YearReview = S["YearOut"];
 export type PublicAlbum = S["PublicAlbum"];
 
 interface Run {
@@ -237,6 +238,12 @@ export const api = {
     apiFetch<undefined>(`/api/v1/assets/${id}/comments/${comment}`, del),
   memories: (space: string, day: string) => apiFetch<Memories>(`/api/v1/spaces/${space}/memories?day=${day}`),
   stats: (space: string) => apiFetch<SpaceStats>(`/api/v1/spaces/${space}/stats`),
+  year: (space: string, year: number) => apiFetch<YearReview>(`/api/v1/spaces/${space}/years/${year}`),
+  buildYear: (space: string, year: number, body: { exclude?: string[]; reset?: boolean }) =>
+    apiFetch<undefined>(
+      `/api/v1/spaces/${space}/years/${year}/video`,
+      json({ exclude: [], reset: false, ...body }),
+    ),
   shares: (space: string, album: string) =>
     apiFetch<Share[]>(`/api/v1/spaces/${space}/albums/${album}/shares`),
   createShare: (space: string, album: string, body: S["ShareIn"]) =>

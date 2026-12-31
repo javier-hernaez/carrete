@@ -18,6 +18,7 @@ PERIODIC: dict[str, timedelta] = {
     "build_library": timedelta(hours=24),
     "backfill_places": timedelta(hours=1),
     "purge_jobs": timedelta(hours=24),
+    "offer_years": timedelta(hours=24),
 }
 
 

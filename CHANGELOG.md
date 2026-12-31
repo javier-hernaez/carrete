@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Añadido — Resumen del año
+
+- «Más → Resumen del año»: cuántas fotos y vídeos, los meses y el día con más, los álbumes y un vídeo vertical de
+  un minuto como mucho para descargar o compartir. Vale para cualquier año.
+- El vídeo se monta solo a final de año (del 15 de diciembre al 31 de enero) y entonces se anuncia encima de las
+  fotos. Se puede rehacer cuando se quiera, y quitar de él lo que no convenza.
+- Lo elegido sale de lo que ya se ha dicho en Carrete (favoritas, comentarios, álbumes, revisión) y de la nitidez
+  y la luz; se reparte por meses, días y horas, y no repite escena. Todo se calcula en el propio equipo.
+- Si se borra o se descarta algo que salía, el vídeo deja de verse hasta que se rehace.
+
 ### Seguridad
 
 - Fallar a propósito con el nombre de alguien ya no lo deja fuera: donde tiene una sesión abierta puede volver

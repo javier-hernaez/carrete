@@ -34,6 +34,7 @@ from app.api import (
     spaces,
     tags,
     uploads,
+    years,
 )
 from app.api.errors import install_error_handlers, problem
 from app.config import Settings, get_settings
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.include_router(exports.router)
     app.include_router(android.router)
     app.include_router(map.router)
+    app.include_router(years.router)
 
     @app.api_route(
         "/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False

@@ -3840,6 +3840,174 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "YearAlbum": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "title": "YearAlbum",
+        "type": "object"
+      },
+      "YearDay": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "YearDay",
+        "type": "object"
+      },
+      "YearMonth": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "count"
+        ],
+        "title": "YearMonth",
+        "type": "object"
+      },
+      "YearOut": {
+        "properties": {
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/YearAlbum"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "busiest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/YearMonth"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/YearPerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/AssetOut"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearVideo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "photos",
+          "videos",
+          "days",
+          "months",
+          "busiest",
+          "albums",
+          "people",
+          "picks",
+          "video"
+        ],
+        "title": "YearOut",
+        "type": "object"
+      },
+      "YearPerson": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "YearPerson",
+        "type": "object"
+      },
       "YearStats": {
         "properties": {
           "photos": {
@@ -3861,6 +4029,85 @@
           "videos"
         ],
         "title": "YearStats",
+        "type": "object"
+      },
+      "YearVideo": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "built_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "excluded": {
+            "title": "Excluded",
+            "type": "integer"
+          },
+          "new_items": {
+            "title": "New Items",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "available",
+          "built_at",
+          "duration_ms",
+          "new_items",
+          "excluded"
+        ],
+        "title": "YearVideo",
+        "type": "object"
+      },
+      "YearVideoIn": {
+        "properties": {
+          "exclude": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "reset": {
+            "default": false,
+            "title": "Reset",
+            "type": "boolean"
+          }
+        },
+        "title": "YearVideoIn",
         "type": "object"
       }
     }
@@ -9953,6 +10200,183 @@
         "summary": "Upload Summary",
         "tags": [
           "elementos"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/years/{year}": {
+      "get": {
+        "operationId": "year_review_api_v1_spaces__space_id__years__year__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Year Review",
+        "tags": [
+          "resumen del año"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/years/{year}/video": {
+      "get": {
+        "operationId": "year_video_api_v1_spaces__space_id__years__year__video_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Year Video",
+        "tags": [
+          "resumen del año"
+        ]
+      },
+      "post": {
+        "operationId": "build_year_video_api_v1_spaces__space_id__years__year__video_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2200,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearVideoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Build Year Video Api V1 Spaces  Space Id  Years  Year  Video Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Year Video",
+        "tags": [
+          "resumen del año"
         ]
       }
     },
