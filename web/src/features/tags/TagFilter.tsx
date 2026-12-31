@@ -1,5 +1,6 @@
 import type { Tag } from "../../api/client";
 import { cx } from "../../design-system/cx";
+import { peopleFirst } from "./tags";
 import styles from "./tags.module.css";
 
 /**
@@ -37,7 +38,7 @@ export function TagFilter({
           Todas
         </button>
       )}
-      {tags.map((tag) => (
+      {peopleFirst(tags).map((tag) => (
         <button
           key={tag.id}
           type="button"

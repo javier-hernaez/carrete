@@ -227,6 +227,31 @@ def test_download_and_videos_without_metadata(
     assert "IMG_1" not in original.headers["content-disposition"]
 
 
+def test_notes_stay_inside(
+    owner: Person,
+    tmp_path: Path,
+    guest: TestClient,
+    engine: Engine,
+    new_client,  # type: ignore[no-untyped-def]
+) -> None:
+    space = owner.spaces["Pareja"]
+    album = make_album(owner, space, [])
+    url = f"/api/v1/spaces/{space}/albums/{album}"
+    note = "Hotel La Pasera, habitación 4\nVolver en otoño"
+    assert owner.patch(url, json={"notes": f"  {note} "}).json()["notes"] == note
+    assert owner.get(f"/api/v1/spaces/{space}/albums").json()[0]["notes"] == note
+    # Quien abre el enlace público ve la descripción, pero no las notas
+    _, public = share(owner, space, album)
+    page = guest.get(public)
+    assert page.json()["description"] == "Verano"
+    assert "notes" not in page.json() and "Pasera" not in page.text
+    # Un lector las lee y no las cambia; vacías, desaparecen
+    lector = join(new_client(), engine, invite(owner, space, "viewer"), "lector")
+    assert lector.get(url).json()["notes"] == note
+    assert lector.patch(url, json={"notes": "x"}).status_code == 403
+    assert owner.patch(url, json={"notes": " "}).json()["notes"] is None
+
+
 def test_only_owners_manage_links(owner: Person, tmp_path: Path, engine: Engine, new_client) -> None:  # type: ignore[no-untyped-def]
     space = owner.spaces["Pareja"]
     album = make_album(owner, space, [])

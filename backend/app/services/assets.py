@@ -120,14 +120,19 @@ def register(
 
 def present_hashes(db: Session, space_id: uuid.UUID, hashes: list[str]) -> list[str]:
     """Qué SHA-256 ya están en este espacio (no en otros: no se revela nada ajeno)."""
+    return sorted(present_ids(db, space_id, hashes))
+
+
+def present_ids(db: Session, space_id: uuid.UUID, hashes: list[str]) -> dict[str, uuid.UUID]:
+    """Los mismos, con el elemento que tiene cada uno."""
     if not hashes:
-        return []
-    rows = db.scalars(
-        select(Blob.sha256)
+        return {}
+    rows = db.execute(
+        select(Blob.sha256, Asset.id)
         .join(Asset, Asset.blob_id == Blob.id)
         .where(Asset.space_id == space_id, Asset.trashed_at.is_(None), Blob.sha256.in_(hashes))
     )
-    return sorted(set(rows))
+    return dict(rows.tuples().all())
 
 
 # --- Línea temporal ------------------------------------------------------------------------------------

@@ -198,6 +198,23 @@ def test_retry_failed_jobs_from_admin(
     assert owner.post("/api/v1/admin/jobs/retry").json() == {"count": 0}
 
 
+def test_a_failure_solved_later_is_not_listed(
+    owner: Person, worker: Worker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, engine: Engine
+) -> None:
+    broken(owner, worker, tmp_path, monkeypatch, engine)
+    assert len(owner.get("/api/v1/admin/status").json()["failed_jobs"]) == 1
+    # La misma tarea, encargada otra vez, sale bien: el aviso viejo ya no dice nada útil.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO jobs (id, kind, payload, state, finished_at)"
+                " SELECT gen_random_uuid(), kind, payload, 'done', finished_at + interval '1 minute'"
+                " FROM jobs WHERE state = 'failed'"
+            )
+        )
+    assert owner.get("/api/v1/admin/status").json()["failed_jobs"] == []
+
+
 def test_retry_one_photo_from_the_viewer(
     owner: Person, worker: Worker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, engine: Engine
 ) -> None:

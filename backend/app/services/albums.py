@@ -127,6 +127,7 @@ def update(
     *,
     name: str | None,
     description: str | None,
+    notes: str | None,
     cover_asset_id: uuid.UUID | None,
     sort_mode: str | None,
     request: RequestInfo,
@@ -137,6 +138,8 @@ def update(
         album.name = _clean_name(name)
     if description is not None:
         album.description = description.strip() or None
+    if notes is not None:
+        album.notes = notes.strip() or None
     if cover_asset_id is not None:
         if (
             db.scalar(
@@ -258,7 +261,7 @@ def manual_order(stmt: AnySelect, album_id: uuid.UUID) -> AnySelect:
 
 
 def add_on_upload(db: Session, space_id: uuid.UUID, album_id: uuid.UUID, asset_id: uuid.UUID) -> None:
-    """Álbum elegido al subir: entra en el álbum y sigue «sin revisar»."""
+    """Álbum elegido al subir: entra en el álbum y, por estar en uno, no pasa por Revisar."""
     album = db.get(Album, album_id)
     if album is not None and album.space_id == space_id:
         add_assets(db, album, [asset_id], None)

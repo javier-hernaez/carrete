@@ -68,6 +68,7 @@ class AutoBackupTest {
         assertNotNull(MainActivity.allowedPath("/subir"))
         assertNull(MainActivity.allowedPath("//otro.example"))
         assertNull(MainActivity.allowedPath("/api/v1/auth/logout"))
+        assertNull(MainActivity.allowedPath("/albumes/../api/v1/auth/logout"))
         assertNull(MainActivity.allowedPath(null))
     }
 

@@ -135,14 +135,22 @@ def create_upload(
         )
     if storage.free_bytes() - upload_length < settings.min_free_bytes:
         raise InsufficientStorage(DISK_FULL)
-    if sha in assets.present_hashes(db, space_id, [sha]):
-        raise Conflict("Ya estaba en este espacio", code="duplicate")
-
-    mtime = meta.get("mtime", "")
     try:
         album_id = uuid.UUID(meta["album_id"]) if meta.get("album_id") else None
     except ValueError as exc:
         raise Invalid("Ese álbum no existe", code="bad_metadata") from exc
+    present = assets.present_ids(db, space_id, [sha])
+    if present:
+        if album_id is not None:
+            # No hace falta mandarla otra vez, pero sí tiene que aparecer en el álbum elegido.
+            from app.services import albums
+
+            for asset_id in present.values():
+                albums.add_on_upload(db, space_id, album_id, asset_id)
+            db.commit()
+        raise Conflict("Ya estaba en este espacio", code="duplicate")
+
+    mtime = meta.get("mtime", "")
     upload = Upload(
         user_id=current.user.id,
         space_id=space_id,

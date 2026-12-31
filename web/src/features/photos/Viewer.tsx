@@ -10,6 +10,7 @@ import { canShareMedia, shareMedia } from "../share/shareMedia";
 import { dayKey, formatDay } from "./format";
 import { InfoPanel } from "./InfoPanel";
 import { privateSource, type MediaSource } from "./source";
+import { useSwipe } from "./useSwipe";
 import styles from "./viewer.module.css";
 
 interface ViewerProps {
@@ -87,9 +88,11 @@ export function Viewer({
     scale: number;
     panX: number;
     panY: number;
-    /** Ha habido dos dedos: al levantarlos no se toma por un arrastre. */
+    /** Ha habido dos dedos: al levantarlos no se toma por un arrastre ni por un toque. */
     pinched: boolean;
   } | null>(null);
+  const [moving, setMoving] = useState(false);
+  const media = useRef<HTMLImageElement>(null);
   const lastTap = useRef(0);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -100,6 +103,14 @@ export function Viewer({
     },
     [index, items.length, onIndex],
   );
+
+  const canGo = (delta: number) => !hideNav && !!items[index + delta];
+  const { root, strip, ...swipe } = useSwipe({
+    index,
+    canGo,
+    onGo: go,
+    onClose: () => (playing ? setPlaying(false) : onClose()),
+  });
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -196,61 +207,118 @@ export function Viewer({
 
   if (!asset) return null;
 
+  /** Con zoom, la foto no se puede sacar de la pantalla: como mucho, hasta su borde. */
+  const within = (scale: number, x: number, y: number) => {
+    const image = media.current;
+    const stage = strip.current;
+    if (scale === 1 || !image || !stage) return { scale, x: 0, y: 0 };
+    const limitX = Math.max(0, (image.offsetWidth * scale - stage.clientWidth) / 2);
+    const limitY = Math.max(0, (image.offsetHeight * scale - stage.clientHeight) / 2);
+    return {
+      scale,
+      x: Math.min(limitX, Math.max(-limitX, x)),
+      y: Math.min(limitY, Math.max(-limitY, y)),
+    };
+  };
+  /** Amplía dejando quieto lo que hay bajo el dedo (o el ratón), que es lo que se quiere ver. */
+  const zoomAt = (scale: number, clientX: number, clientY: number) => {
+    const box = strip.current?.getBoundingClientRect();
+    const px = box ? clientX - box.left - box.width / 2 : 0;
+    const py = box ? clientY - box.top - box.height / 2 : 0;
+    const ratio = scale / zoom.scale;
+    setZoom(within(scale, px - (px - zoom.x) * ratio, py - (py - zoom.y) * ratio));
+  };
+
   const onPointerDown = (e: PointerEvent) => {
     (e.target as Element).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const pts = [...pointers.current.values()];
-    const dist =
-      pts.length === 2 && pts[0] && pts[1] ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+    const [one, two] = [...pointers.current.values()];
+    const pinched = !!one && !!two;
     gesture.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      dist,
+      startX: pinched ? (one.x + two.x) / 2 : e.clientX,
+      startY: pinched ? (one.y + two.y) / 2 : e.clientY,
+      dist: pinched ? Math.hypot(one.x - two.x, one.y - two.y) : 0,
       scale: zoom.scale,
       panX: zoom.x,
       panY: zoom.y,
-      pinched: pts.length > 1,
+      pinched,
     };
+    if (pinched) swipe.cancel();
+    else if (zoom.scale === 1) swipe.grab(e.clientX, e.clientY);
   };
   const onPointerMove = (e: PointerEvent) => {
     if (!pointers.current.has(e.pointerId) || !gesture.current) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const pts = [...pointers.current.values()];
+    const [one, two] = [...pointers.current.values()];
     const g = gesture.current;
-    if (pts.length === 2 && pts[0] && pts[1] && g.dist) {
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      setZoom((z) => ({ ...z, scale: Math.min(MAX_ZOOM, Math.max(1, (g.scale * dist) / g.dist)) }));
+    if (one && two && g.dist && asset.kind !== "video") {
+      const scale = Math.min(
+        MAX_ZOOM,
+        Math.max(1, (g.scale * Math.hypot(one.x - two.x, one.y - two.y)) / g.dist),
+      );
+      const box = strip.current?.getBoundingClientRect();
+      const centre = {
+        x: (box?.left ?? 0) + (box?.width ?? 0) / 2,
+        y: (box?.top ?? 0) + (box?.height ?? 0) / 2,
+      };
+      const ratio = scale / g.scale;
+      // El punto que había entre los dos dedos sigue entre ellos.
+      setZoom(
+        within(
+          scale,
+          (one.x + two.x) / 2 - centre.x - (g.startX - centre.x - g.panX) * ratio,
+          (one.y + two.y) / 2 - centre.y - (g.startY - centre.y - g.panY) * ratio,
+        ),
+      );
+      setMoving(true);
+    } else if (g.pinched) {
+      return;
     } else if (zoom.scale > 1) {
-      setZoom({ scale: zoom.scale, x: g.panX + e.clientX - g.startX, y: g.panY + e.clientY - g.startY });
-    }
+      setZoom(within(zoom.scale, g.panX + e.clientX - g.startX, g.panY + e.clientY - g.startY));
+      setMoving(true);
+    } else swipe.drag(e.clientX, e.clientY, e.pointerType === "touch");
+  };
+  const onPointerCancel = (e: PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size > 0) return;
+    gesture.current = null;
+    setMoving(false);
+    swipe.cancel();
   };
   const onPointerUp = (e: PointerEvent) => {
     const g = gesture.current;
     pointers.current.delete(e.pointerId);
-    if (!g || pointers.current.size > 0) return;
+    if (!g) return;
+    const [rest] = [...pointers.current.values()];
+    if (rest) {
+      // Queda un dedo tras pellizcar: con él se sigue moviendo la foto ampliada.
+      gesture.current = {
+        ...g,
+        startX: rest.x,
+        startY: rest.y,
+        dist: 0,
+        panX: zoom.x,
+        panY: zoom.y,
+        pinched: zoom.scale === 1,
+      };
+      return;
+    }
     gesture.current = null;
-    const dx = e.clientX - g.startX;
-    const dy = e.clientY - g.startY;
-    if (zoom.scale === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      if (!hideNav) go(dx < 0 ? 1 : -1);
-      return;
-    }
-    // Arrastrar la foto hacia abajo cierra, como en la galería del móvil. Con el ratón no: ahí se arrastra
-    // sin querer al hacer clic.
-    if (zoom.scale === 1 && !g.pinched && e.pointerType === "touch" && dy > 90 && dy > Math.abs(dx) * 1.5) {
-      if (playing) setPlaying(false);
-      else onClose();
-      return;
-    }
-    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+    setMoving(false);
+    // Arrastrar hacia abajo cierra, como en la galería del móvil. Con el ratón no: ahí se arrastra sin
+    // querer al hacer clic.
+    if (zoom.scale === 1 && swipe.release(e.clientX, e.clientY, e.pointerType === "touch")) return;
+    if (g.pinched) return;
+    if (Math.abs(e.clientX - g.startX) < 10 && Math.abs(e.clientY - g.startY) < 10) {
       if (playing) {
         setPlaying(false);
         return;
       }
       const now = Date.now();
       window.clearTimeout(tapTimer.current);
-      if (now - lastTap.current < 300) {
-        setZoom((z) => (z.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 }));
+      if (now - lastTap.current < 300 && asset.kind !== "video") {
+        if (zoom.scale > 1) setZoom({ scale: 1, x: 0, y: 0 });
+        else zoomAt(2.5, e.clientX, e.clientY);
         lastTap.current = 0;
       } else {
         lastTap.current = now;
@@ -260,9 +328,12 @@ export function Viewer({
       }
     }
   };
+  // Las de los lados asoman al deslizar. En el pase no hacen falta.
+  const beside = playing ? [] : ([-1, 1] as const).filter(canGo);
 
   return (
     <div
+      ref={root}
       className={styles.viewer}
       role="dialog"
       aria-modal="true"
@@ -333,50 +404,64 @@ export function Viewer({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onWheel={(e) => {
           if (asset.kind === "video") return;
           const scale = Math.min(MAX_ZOOM, Math.max(1, zoom.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-          setZoom(scale === 1 ? { scale: 1, x: 0, y: 0 } : { ...zoom, scale });
+          zoomAt(scale, e.clientX, e.clientY);
         }}
       >
-        {asset.kind === "video" && !isVideo ? (
-          <p className={styles.processing}>Este vídeo se está preparando. Vuelve en unos minutos.</p>
-        ) : asset.kind === "video" ? (
-          // Vídeos personales: no existen subtítulos que ofrecer.
-          // eslint-disable-next-line jsx-a11y/media-has-caption
-          <video
-            key={asset.id}
-            className={styles.media}
-            src={source.video(asset.id)}
-            poster={asset.processing_state === "ready" ? source.preview(asset) : undefined}
-            autoPlay={playing}
-            onEnded={() => {
-              if (playing) advance();
-            }}
-            onError={() => {
-              if (playing) advance();
-            }}
-            controls
-            playsInline
-            preload="metadata"
-          />
-        ) : asset.processing_state === "ready" ? (
-          <img
-            key={asset.id}
-            className={styles.media}
-            src={source.preview(asset)}
-            alt=""
-            draggable={false}
-            style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
-          />
-        ) : (
-          <p className={styles.processing}>
-            {asset.processing_state === "failed"
-              ? "No se pudo procesar esta foto. El original está guardado y se puede descargar."
-              : "Procesando…"}
-          </p>
-        )}
+        <div ref={strip} className={styles.strip}>
+          <div key={asset.id} className={styles.slide}>
+            {asset.kind === "video" && !isVideo ? (
+              <p className={styles.processing}>Este vídeo se está preparando. Vuelve en unos minutos.</p>
+            ) : asset.kind === "video" ? (
+              // Vídeos personales: no existen subtítulos que ofrecer.
+              // eslint-disable-next-line jsx-a11y/media-has-caption
+              <video
+                className={styles.media}
+                src={source.video(asset.id)}
+                poster={asset.processing_state === "ready" ? source.preview(asset) : undefined}
+                autoPlay={playing}
+                onEnded={() => {
+                  if (playing) advance();
+                }}
+                onError={() => {
+                  if (playing) advance();
+                }}
+                controls
+                playsInline
+                preload="metadata"
+              />
+            ) : asset.processing_state === "ready" ? (
+              <img
+                ref={media}
+                className={styles.media}
+                src={source.preview(asset)}
+                alt=""
+                draggable={false}
+                data-moving={moving ? "" : undefined}
+                style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
+              />
+            ) : (
+              <p className={styles.processing}>
+                {asset.processing_state === "failed"
+                  ? "No se pudo procesar esta foto. El original está guardado y se puede descargar."
+                  : "Procesando…"}
+              </p>
+            )}
+          </div>
+          {beside.map((d) => {
+            const near = items[index + d];
+            return near ? (
+              <div key={near.id} className={styles.slide} data-side={d < 0 ? "before" : "after"} aria-hidden>
+                {near.processing_state === "ready" && (
+                  <img className={styles.media} src={source.preview(near)} alt="" draggable={false} />
+                )}
+              </div>
+            ) : null;
+          })}
+        </div>
         {!hideNav && index > 0 && (
           <button
             type="button"

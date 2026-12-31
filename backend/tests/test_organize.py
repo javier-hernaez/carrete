@@ -98,6 +98,13 @@ def test_albums(owner: Person, three: list[str], worker: Worker, tmp_path: Path)
         for x in owner.get(f"/api/v1/spaces/{space}/assets", params={"album_id": album["id"]}).json()["items"]
     } == {a}
 
+    # En un álbum ya está colocada: no cuenta como pendiente de revisar, y al sacarla vuelve a contar.
+    counters = f"/api/v1/spaces/{space}/counters"
+    assert owner.get(counters).json()["pending_review"] == 2
+    batch(owner, space, [a], "remove_album", album_id=album["id"])
+    assert owner.get(counters).json()["pending_review"] == 3
+    batch(owner, space, [a], "add_album", album_id=album["id"])
+
     batch(owner, space, [b, c], "add_album", album_id=album["id"])
     detail = owner.get(f"/api/v1/assets/{b}").json()
     assert detail["albums"] == [{"id": album["id"], "name": "Asturias 2025"}]

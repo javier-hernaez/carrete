@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.db.models import AppState, Asset, BackupRun, Blob, IntegrityRun, Job, Notice, Space
 from app.services.notices import raise_notice
@@ -189,9 +189,17 @@ def status(db: Session, storage: Storage) -> dict[str, Any]:
     pending = (
         db.scalar(select(func.count()).where(Blob.backed_up_at.is_(None), Blob.purged_at.is_(None))) or 0
     )
+    # Si lo mismo salió bien más tarde, el fallo ya no pide nada a nadie.
+    later = aliased(Job)
+    solved = exists().where(
+        later.kind == Job.kind,
+        later.payload == Job.payload,
+        later.state == "done",
+        later.finished_at > Job.finished_at,
+    )
     failed_jobs = db.execute(
         select(Job.id, Job.kind, Job.last_error, Job.finished_at)
-        .where(Job.state == "failed")
+        .where(Job.state == "failed", ~solved)
         .order_by(Job.finished_at.desc())
         .limit(20)
     ).all()

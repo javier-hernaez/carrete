@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { api } from "../../api/client";
+import { api, type Album } from "../../api/client";
 import { errorMessage } from "../../app/errors";
 import { PageTitle } from "../../app/PageTitle";
 import { canEdit, useSession } from "../../app/session";
@@ -14,7 +14,7 @@ import { Icon } from "../../design-system/components/Icon";
 import { t } from "../../i18n";
 import { useAlbums } from "../selection/albums";
 import styles from "./albums.module.css";
-import { albumRange } from "./range";
+import { albumRange, byYear } from "./range";
 import { Suggestions } from "./Suggestions";
 
 export function AlbumsPage() {
@@ -33,7 +33,7 @@ export function AlbumsPage() {
   });
   if (!space) return null;
   const editor = canEdit(space);
-  const list = [...(albums.data ?? [])];
+  const years = byYear(albums.data ?? []).length;
   return (
     <div>
       <PageTitle
@@ -74,32 +74,45 @@ export function AlbumsPage() {
         </Dialog>
       )}
       {editor && <Suggestions spaceId={space.id} />}
-      {albums.isSuccess && list.length === 0 ? (
+      {albums.isSuccess && albums.data.length === 0 ? (
         <EmptyState title={t("albums.empty.title")}>{t("albums.empty.text")}</EmptyState>
       ) : (
-        <ul className={styles.grid}>
-          {list.map((album) => (
-            <li key={album.id}>
-              <Link to={`/albumes/${album.id}`} className={styles.card}>
-                <div className={styles.cover}>
-                  {album.cover_asset_id ? (
-                    <img src={`/api/v1/assets/${album.cover_asset_id}/thumb`} alt="" loading="lazy" />
-                  ) : (
-                    <Icon name="image" size={32} />
-                  )}
-                </div>
-                <div className={styles.cardText}>
-                  <strong>{album.name}</strong>
-                  <span className={styles.muted}>
-                    {album.count} {album.count === 1 ? "elemento" : "elementos"}
-                  </span>
-                  {album.first && <span className={styles.muted}>{albumRange(album.first, album.last)}</span>}
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        byYear(albums.data ?? []).map(({ year, albums: list }) => (
+          <section key={year} aria-label={year} className={styles.year}>
+            {/* Un solo año no necesita rótulo: la fecha de cada álbum ya lo dice. */}
+            {years > 1 && <h2 className={styles.yearTitle}>{year}</h2>}
+            <ul className={styles.grid}>
+              {list.map((album) => (
+                <li key={album.id}>
+                  <AlbumCard album={album} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </div>
+  );
+}
+
+function AlbumCard({ album }: { album: Album }) {
+  return (
+    <Link to={`/albumes/${album.id}`} className={styles.card}>
+      <div className={styles.cover}>
+        {album.cover_asset_id ? (
+          <img src={`/api/v1/assets/${album.cover_asset_id}/preview`} alt="" loading="lazy" />
+        ) : (
+          <Icon name="image" size={32} />
+        )}
+      </div>
+      <div className={styles.cardText}>
+        <strong className={styles.cardName}>{album.name}</strong>
+        <span className={styles.muted}>
+          {album.first && `${albumRange(album.first, album.last)} · `}
+          {album.count} {album.count === 1 ? "elemento" : "elementos"}
+        </span>
+        {album.notes && <span className={styles.cardNotes}>{album.notes}</span>}
+      </div>
+    </Link>
   );
 }
