@@ -63,6 +63,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - Fechas: se entienden las de doce horas (a. m. y p. m.) y las de `FB_IMG_…`, valen las fotos antiguas escaneadas con
   su fecha, y se descartan las que pone una cámara sin hora y las que son posteriores a la subida.
 - Una fecha de modificación imposible ya no hace fallar la subida cuando ya está todo subido.
+- Importar un ZIP con una entrada dañada se salta esa foto y lo dice, en vez de quedarse a medias; las fichas de
+  Google con el nombre recortado o con número se encuentran; y una importación que falla se ve como fallida.
 
 ### Seguridad
 

@@ -8,7 +8,7 @@ import io
 import json
 import zipfile
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from sqlalchemy import Engine, text
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.jobs.worker import Worker
 from app.services import exports
+from app.services.imports import Sidecars, Takeout
 from app.storage.naming import UniqueNames, file_name, folders_for, safe_component
 from tests.helpers import Person, invite, join
 from tests.media_files import make_jpeg, sha256
@@ -380,6 +381,78 @@ def test_import_zip_takeout_and_attacks(
             ).scalar_one()
             == "zip"
         )
+
+
+def test_takeout_sidecars_go_with_their_own_photo() -> None:
+    long = "Screenshot_20230415-183012_com.example.aplicacion.larga"
+    cards = Sidecars()
+    for n, (name, title) in enumerate(
+        [
+            ("foto.jpg.json", "foto.jpg"),
+            ("foto.jpg(1).json", "foto.jpg"),
+            ("otra.jpg.supplemental-metadata.json", "otra.jpg"),
+            ("otra.jpg.supplemental-metadata(2).json", "otra.jpg"),
+            ("cortado.heic.supplemental-me.json", "cortado.heic"),
+            ("puesto(3).jpg.json", "puesto(3).jpg"),
+            (f"{long[:46]}.json", f"{long}.jpg"),
+            ("sola.jpg(1).json", "sola.jpg"),
+        ]
+    ):
+        cards.add(PurePosixPath("Viaje") / name, title, Takeout(n))
+
+    def of(name: str, folder: str = "Viaje") -> int | None:
+        found = cards.find(PurePosixPath(folder) / name)
+        return found.timestamp if found else None
+
+    assert (of("foto.jpg"), of("foto(1).jpg"), of("FOTO.JPG")) == (0, 1, 0)
+    assert (of("foto-editada.jpg"), of("foto-edited(1).jpg")) == (0, None)
+    assert (of("otra.jpg"), of("otra(2).jpg")) == (2, 3)
+    assert (of("cortado.heic"), of("cortado.mp4")) == (4, 4)
+    assert of("puesto(3).jpg") == 5
+    assert of(f"{long[:47]}.jpg") == 6
+    assert of("sola.jpg") is None  # el que hay es de «sola(1).jpg»: mejor sin fecha que con la de otra
+    assert of("foto(7).jpg") is None and of("foto.jpg", "Casa") is None
+
+
+def test_import_survives_damaged_entries(owner: Person, worker: Worker, tmp_path: Path) -> None:
+    space = owner.spaces["Pareja"]
+    good = [
+        make_jpeg(tmp_path / f"{i}.jpg", pattern=i, color=(40 * i, 90, 140)).read_bytes() for i in range(3)
+    ]
+    archive = tmp_path / "danado.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("rota.json", b'{"title": "rota"}' * 50)
+        zf.writestr("rota.jpg", good[0])
+        sixty = zipfile.ZipInfo("sesenta.jpg", (2023, 4, 15, 18, 30, 58))
+        zf.writestr(sixty, good[1])
+        zf.writestr("buena.jpg", good[2])
+    data = bytearray(archive.read_bytes())
+    with zipfile.ZipFile(archive) as zf:
+        for name in ("rota.json", "rota.jpg"):
+            info = zf.getinfo(name)
+            start = info.header_offset + 30 + len(name)
+            data[start : start + 20] = b"\xff" * 20
+    # segundos 60 en el directorio del ZIP: lo escriben algunos programas y no es una hora válida
+    entry = data.rindex(b"sesenta.jpg") - 46
+    stamp = int.from_bytes(data[entry + 12 : entry + 14], "little")
+    data[entry + 12 : entry + 14] = ((stamp & ~31) | 30).to_bytes(2, "little")
+    archive.write_bytes(data)
+    with zipfile.ZipFile(archive) as zf:
+        assert zf.getinfo("sesenta.jpg").date_time[5] == 60
+
+    created = owner.post(
+        "/api/v1/uploads",
+        headers={
+            **TUS,
+            "Upload-Length": str(archive.stat().st_size),
+            "Upload-Metadata": _meta(filename="danado.zip", sha256=sha256(archive), space_id=space),
+        },
+    )
+    tus_patch(owner, created.headers["location"], archive.read_bytes(), 0)
+    drain(worker)
+    record = owner.get(f"/api/v1/spaces/{space}/imports").json()[0]
+    assert record["state"] == "done" and record["counts"]["imported"] == 2
+    assert len(record["counts"]["errors"]) == 2
 
 
 def test_import_bad_zip(owner: Person, worker: Worker, tmp_path: Path) -> None:
