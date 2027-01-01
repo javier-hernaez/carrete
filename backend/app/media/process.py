@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Asset, Blob
-from app.media import dates, sniff
+from app.media import dates, redacted, sniff
 from app.media.thumbhash import encode_b64, rgba_to_thumbhash
 from app.storage.files import Storage, flush_dir
 
@@ -349,6 +349,8 @@ def process_asset(db: Session, storage: Storage, asset_id: uuid.UUID) -> None:
     )
     lat = _first(meta, "Composite:GPSLatitude", "GPS:GPSLatitude", "Keys:GPSCoordinates")
     lon = _first(meta, "Composite:GPSLongitude", "GPS:GPSLongitude")
+    if asset.kind == "video" and not isinstance(lat, (int, float)):
+        lat, lon = redacted.draft_position(source) or (None, None)
 
     exif_original = _first(meta, "ExifIFD:DateTimeOriginal", "XMP-exif:DateTimeOriginal", "Keys:CreationDate")
     exif_offset = _first(meta, "ExifIFD:OffsetTimeOriginal")
@@ -409,7 +411,8 @@ def process_asset(db: Session, storage: Storage, asset_id: uuid.UUID) -> None:
     ):
         lat, lon = takeout.get("lat"), takeout.get("lon")
     if (
-        isinstance(lat, (int, float))
+        asset.lat is None  # si ya tiene, es la misma o la puso alguien a mano
+        and isinstance(lat, (int, float))
         and isinstance(lon, (int, float))
         and (lat, lon) != (0, 0)
         and -90 <= lat <= 90

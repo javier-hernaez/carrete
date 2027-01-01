@@ -329,6 +329,7 @@ def _finalize(db: Session, settings: Settings, storage: Storage, upload: Upload)
     storage.commit_original(path, actual, file_type.ext)
     registered = assets.register(
         db,
+        storage,
         space_id=upload.space_id,
         user_id=upload.user_id,
         sha256=actual,

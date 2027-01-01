@@ -18,6 +18,7 @@ from app.jobs import queue
 from app.media import dates
 from app.media.sniff import FileType
 from app.services.errors import Conflict, Invalid, NotFound
+from app.storage.files import Storage
 
 AnySelect = Select[*tuple[Any, ...]]
 
@@ -61,6 +62,7 @@ class Registered:
 
 def register(
     db: Session,
+    storage: Storage,
     *,
     space_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -72,7 +74,9 @@ def register(
     client_mtime_ms: int | None,
     uploaded_via: str,
 ) -> Registered:
-    """Da de alta un original ya guardado en disco como elemento del espacio (o anota la aportación)."""
+    """Da de alta un original ya guardado en disco como elemento del espacio (o anota la aportación).
+
+    La misma foto con y sin ubicación son un solo elemento, y se queda con el original que la tiene."""
     db.execute(
         insert(Blob)
         .values(id=uuid7(), sha256=sha256, size_bytes=size, mime=file_type.mime, ext=file_type.ext)
@@ -87,6 +91,8 @@ def register(
         blob.backed_up_at = None
 
     existing = db.scalar(select(Asset).where(Asset.space_id == space_id, Asset.blob_id == blob.id))
+    if existing is None or existing.trashed_at is not None:
+        existing = _same_photo(db, storage, space_id, blob, existing)
     if existing is not None:
         db.add(AssetContribution(asset_id=existing.id, user_id=user_id, original_filename=filename))
         if existing.trashed_at is not None:  # volver a subir algo de la papelera lo recupera
@@ -116,6 +122,27 @@ def register(
     db.add(AssetContribution(asset_id=asset.id, user_id=user_id, original_filename=filename))
     queue.enqueue(db, "process_asset", {"asset_id": str(asset.id)}, priority=50)
     return Registered(asset, duplicate=False)
+
+
+def _same_photo(
+    db: Session, storage: Storage, space_id: uuid.UUID, blob: Blob, trashed: Asset | None
+) -> Asset | None:
+    """Con qué elemento se queda un original que no está a la vista en el espacio: ``trashed`` si solo está
+    en la papelera, o la misma foto con o sin ubicación si ya la había."""
+    from app.services import originals
+
+    twin = originals.find_twin(db, storage, space_id, blob)
+    if twin is None or (trashed is not None and twin.asset.trashed_at is not None):
+        return trashed
+    if twin.complete:
+        if blob.ref_count <= 0:
+            blob.purge_after = datetime.now(UTC)  # lo que acaba de llegar no aporta nada
+        return twin.asset
+    if trashed is not None:
+        originals.absorb(db, storage, trashed, twin.asset)
+        return trashed
+    originals.complete(db, storage, twin.asset, twin.blob, blob)
+    return twin.asset
 
 
 def present_hashes(db: Session, space_id: uuid.UUID, hashes: list[str]) -> list[str]:
