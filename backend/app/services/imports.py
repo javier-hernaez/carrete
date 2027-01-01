@@ -120,6 +120,7 @@ def ingest(
         storage.commit_original(temp, sha, file_type.ext)
         registered = assets.register(
             db,
+            storage,
             space_id=space_id,
             user_id=user_id,
             sha256=sha,

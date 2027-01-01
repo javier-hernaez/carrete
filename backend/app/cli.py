@@ -241,6 +241,27 @@ def cmd_library(_: argparse.Namespace) -> None:
     print(f"Biblioteca: {summary}")  # noqa: T201
 
 
+def cmd_locations(args: argparse.Namespace) -> None:
+    """Junta las fotos que entraron con y sin ubicación, y saca la de los vídeos a los que se la quitaron."""
+    from app.db import get_sessionmaker
+    from app.services.originals import recover
+    from app.storage.files import Storage
+
+    settings = _load_settings()
+    _setup(settings)
+    with get_sessionmaker()() as db:
+        result = recover(db, Storage(settings.data_dir))
+        if args.apply:
+            db.commit()
+        else:
+            db.rollback()
+    print(f"Repetidas sin ubicación, a la papelera: {result.merged}")  # noqa: T201
+    print(f"Vídeos que recuperan su ubicación: {result.videos}")  # noqa: T201
+    print(f"Fotos que siguen sin ella hasta que se vuelvan a subir: {result.missing}")  # noqa: T201
+    if not args.apply:
+        print("No se ha cambiado nada. Con --apply se guarda.")  # noqa: T201
+
+
 def cmd_check_config(_: argparse.Namespace) -> None:
     settings = _load_settings(web=True)
     print(f"Configuración válida. Dirección pública: {settings.public_url}")  # noqa: T201
@@ -291,6 +312,9 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--user", help="Usuario al que se atribuye la subida (por defecto, el propietario)")
     imp.add_argument("--albums", action="store_true", help="Crea un álbum por cada carpeta de primer nivel")
     imp.set_defaults(func=cmd_import)
+    locations = sub.add_parser("locations", help="Recupera la ubicación que Android quitó al subir")
+    locations.add_argument("--apply", action="store_true", help="Guarda los cambios (sin esto, solo cuenta)")
+    locations.set_defaults(func=cmd_locations)
     restore = sub.add_parser("restore", help="Restaura un volcado y los originales que falten")
     restore.add_argument("--dump", required=True, help="Ruta del volcado (.dump) dentro del contenedor")
     restore.set_defaults(func=cmd_restore)

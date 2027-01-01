@@ -153,6 +153,19 @@ docker compose run --rm -v /media/disco/Fotos:/importar:ro app \
 `--albums` crea un álbum por cada carpeta de primer nivel; `--user lucia` atribuye la subida a otra
 persona (por defecto, al propietario del espacio). Lo que ya estaba no se duplica.
 
+## Fotos sin ubicación
+
+Android quita la ubicación a lo que lee una app sin ese permiso. Para arreglarlo basta con dar el permiso y
+volver a subir las fotos: las que ya estaban enteras se saltan y las demás se completan en su sitio.
+
+```sh
+docker compose exec app carrete locations           # cuántas hay, sin cambiar nada
+docker compose exec app carrete locations --apply   # junta las repetidas y arregla los vídeos
+```
+
+La segunda orden manda a la papelera las copias sin ubicación de las fotos que también están con ella; lo que
+tuvieran (álbumes, etiquetas, comentarios, favorita) pasa a la que se queda.
+
 ## Exportar
 
 - **Desde la web** (Más → Exportar): ZIP de un álbum, varios o el espacio entero (solo propietario), en
