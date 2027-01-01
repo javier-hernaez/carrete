@@ -526,6 +526,17 @@ def test_upload_summary_is_audited(owner: Person, engine: Engine) -> None:
     assert detail == {"uploaded": 3, "duplicates": 1, "failed": 0}
 
 
+def test_impossible_modification_date_is_ignored_from_the_start(
+    owner: Person, worker: Worker, tmp_path: Path
+) -> None:
+    space = owner.spaces["Pareja"]
+    for i, mtime in enumerate([10**17, 10**15 - 1]):
+        photo = make_jpeg(tmp_path / f"foto{i}.jpg", pattern=i, color=(40 * i, 90, 140))
+        asset = owner.get(f"/api/v1/assets/{upload(owner, space, photo, mtime=mtime)}").json()
+        assert asset["taken_at_source"] == "upload"
+    drain(worker)
+
+
 def test_hamming_and_dhash_similarity(tmp_path: Path) -> None:
     import pyvips
 
