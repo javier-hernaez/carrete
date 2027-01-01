@@ -109,8 +109,10 @@ def resolve_obvious(
     summary = ObviousOut(groups=len(found), keep=len(found), trash=sum(len(rest) for _, _, rest in found))
     if not apply:
         return summary
-    for group, best, _ in found:
-        summary.trashed += duplicates.resolve(db, acc, current.user, group, [best.asset.id], info)
+    for group, best, copies in found:
+        summary.trashed += duplicates.resolve(
+            db, acc, current.user, group, [best.asset.id], info, only=[m.asset.id for m in copies]
+        )
         summary.group_ids.append(group.id)
     db.commit()
     return summary

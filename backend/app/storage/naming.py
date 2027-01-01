@@ -22,6 +22,12 @@ _RESERVED = {
     *(f"LPT{i}" for i in range(1, 10)),
 }
 MAX_COMPONENT = 120
+# El disco admite 255 bytes por nombre, no letras: un emoji ocupa cuatro. Queda sitio para « (2)».
+MAX_BYTES = 200
+
+
+def _cut(text: str, room: int) -> str:
+    return text[:MAX_COMPONENT].encode()[:room].decode(errors="ignore").rstrip()
 
 
 def safe_component(name: str, fallback: str = "sin-nombre") -> str:
@@ -32,12 +38,13 @@ def safe_component(name: str, fallback: str = "sin-nombre") -> str:
         name = fallback
     if name.split(".")[0].upper() in _RESERVED:
         name = f"_{name}"
-    if len(name) > MAX_COMPONENT:
+    if len(name) > MAX_COMPONENT or len(name.encode()) > MAX_BYTES:
         stem, dot, ext = name.rpartition(".")
         if dot and len(ext) <= 8:
-            name = stem[: MAX_COMPONENT - len(ext) - 1] + "." + ext
+            tail = len(ext.encode()) + 1
+            name = _cut(stem[: MAX_COMPONENT - len(ext) - 1], MAX_BYTES - tail) + "." + ext
         else:
-            name = name[:MAX_COMPONENT]
+            name = _cut(name, MAX_BYTES)
     return name
 
 

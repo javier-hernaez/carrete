@@ -46,6 +46,24 @@ def make_jpeg(
     return path
 
 
+def make_scene(path: Path, seed: int, *, size: tuple[int, int] = (1600, 1200), changed: int = 0) -> Path:
+    """Una imagen con detalle, como una foto de verdad: bloques de gris al azar que dependen de ``seed``.
+    Con ``changed`` se alteran esos bloques: es otra foto de la misma escena. Un degradado no sirve para
+    probar parecidas, porque su huella no dice nada."""
+    import random
+
+    import pyvips
+
+    rng = random.Random(seed)
+    cells = [rng.randrange(20, 236) for _ in range(9 * 8)]
+    for i in range(changed):
+        cells[i * 9 + 4] = 255 - cells[i * 9 + 4]
+    small = pyvips.Image.new_from_memory(bytes(cells), 9, 8, 1, "uchar")
+    image = small.resize(size[0] / 9, vscale=size[1] / 8, kernel="nearest")
+    image.bandjoin([image, image]).copy(interpretation="srgb").jpegsave(str(path), Q=90)
+    return path
+
+
 def make_video(
     path: Path, *, codec: str = "libx264", seconds: float = 1.0, creation: str | None = None
 ) -> Path:
