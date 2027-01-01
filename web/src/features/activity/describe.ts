@@ -2,6 +2,8 @@ import type { Activity } from "../../api/client";
 
 const n = (value: unknown) => (typeof value === "number" ? value : 0);
 const s = (value: unknown) => (typeof value === "string" ? value : "");
+const names = (value: unknown) => (Array.isArray(value) ? value.map((v) => `«${s(v)}»`) : []);
+const list = new Intl.ListFormat("es", { type: "conjunction" });
 const fotos = (count: number) => `${count} ${count === 1 ? "foto" : "fotos"}`;
 
 /** Frase legible de cada acción: «Lucía subió 34 fotos». */
@@ -25,6 +27,8 @@ export function describe(entry: Activity): string {
       return `${who} renombró un álbum`;
     case "album.deleted":
       return `${who} eliminó el álbum «${s(d.name)}»`;
+    case "album.merged":
+      return `${who} unió ${list.format(names(d.merged))} a «${s(d.album)}»`;
     case "album.assets_added":
       return `${who} añadió ${fotos(n(d.count))} a «${s(d.album)}»`;
     case "duplicates.resolved":

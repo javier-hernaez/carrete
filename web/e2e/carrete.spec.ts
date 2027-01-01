@@ -393,6 +393,35 @@ test("de la instalación a ordenar las fotos", async ({ page, browser }) => {
   await page.goto("/revisar");
   await expect(page.getByRole("heading", { name: "Nada que revisar" })).toBeVisible();
 
+  // Otro álbum: con dos ya se puede filtrar; el primero se fija arriba y luego absorbe al segundo
+  await page.goto("/albumes");
+  await page.getByRole("button", { name: "Nuevo" }).click();
+  await page.getByLabel("Nombre").fill("Sobras");
+  await page.getByRole("button", { name: "Crear" }).click();
+  await expect(page.getByRole("heading", { name: "Este álbum está vacío" })).toBeVisible();
+  const main = page.getByRole("main");
+  await page.goto("/albumes");
+  await main.getByRole("link", { name: /Asturias 2025/ }).click();
+  await page.getByRole("button", { name: "Más opciones del álbum" }).click();
+  await page.getByRole("button", { name: "Fijar arriba" }).click();
+  await expect(page.getByText("Fijado arriba, en Álbumes")).toBeVisible();
+  await page.goto("/albumes");
+  await expect(main.getByRole("region", { name: "Fijados" }).getByRole("link")).toHaveCount(1);
+  await expectAccessible(page);
+  await main.getByRole("button", { name: /^Sin fotos/ }).click();
+  await expect(main.getByText("1 de 2")).toBeVisible();
+  await expect(main.getByRole("link", { name: /Asturias 2025/ })).toHaveCount(0);
+  await main.getByRole("button", { name: "Todos", exact: true }).click();
+  await main.getByRole("link", { name: /Asturias 2025/ }).click();
+  await page.getByRole("button", { name: "Más opciones del álbum" }).click();
+  await page.getByRole("button", { name: "Unir con otros álbumes…" }).click();
+  const merge = page.getByRole("dialog", { name: "Unir a «Asturias 2025»" });
+  await merge.getByRole("checkbox", { name: /Sobras/ }).check();
+  await expectAccessible(page);
+  await merge.getByRole("button", { name: "Unir", exact: true }).click();
+  await expect(page.getByText("«Sobras» ya está en «Asturias 2025»")).toBeVisible();
+  await expect(page.getByText("3 elementos")).toBeVisible();
+
   // Resumen del año: se encarga, el worker monta el vídeo y se puede descargar
   await page.goto("/estadisticas");
   await page.getByRole("link", { name: /^Resumen de/ }).click();

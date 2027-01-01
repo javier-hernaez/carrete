@@ -61,7 +61,9 @@ export function TagPicker({
       setName("");
       showToast(ids.length === 1 ? `Etiqueta «${tag.name}» puesta` : `«${tag.name}» puesta a ${ids.length}`);
       await Promise.all(
-        ["tags", "assets", "asset"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+        ["tags", "assets", "asset", "albums"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
       );
     } catch (e) {
       setError(errorMessage(e));

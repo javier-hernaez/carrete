@@ -140,8 +140,8 @@ def ingest(
                     "takeout": {"timestamp": takeout.timestamp, "lat": takeout.lat, "lon": takeout.lon},
                 }
         if album_id is not None:
-            album = db.get(Album, album_id)
-            if album is not None and album.space_id == space_id:
+            album = albums.destination(db, space_id, album_id)
+            if album is not None:
                 albums.add_assets(db, album, [registered.asset.id], user_id)
         return registered.asset.id
     finally:
