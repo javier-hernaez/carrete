@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.jobs.worker import Worker
 from tests.helpers import Person, invite, join
-from tests.media_files import make_jpeg, make_video, sha256
+from tests.media_files import make_jpeg, make_scene, make_video, sha256
 from tests.test_uploads import TUS, drain, tus_patch, upload
 
 
@@ -354,15 +355,20 @@ def test_description(owner: Person, three: list[str], engine: Engine, new_client
     assert lector.patch(f"/api/v1/assets/{a}", json={"description": "x"}).status_code == 403
 
 
+def _dated(path: Path, when: str) -> Path:
+    subprocess.run(
+        ["exiftool", "-q", "-overwrite_original", f"-DateTimeOriginal={when}", str(path)], check=True
+    )
+    return path
+
+
 def _similar_set(tmp_path: Path) -> tuple[Path, Path, Path]:
     import pyvips
 
-    base = make_jpeg(
-        tmp_path / "IMG_20230415_183012.jpg", size=(1600, 1200), exif_date="2023:04:15 18:30:12", pattern=0
-    )
+    base = _dated(make_scene(tmp_path / "IMG_20230415_183012.jpg", 1), "2023:04:15 18:30:12")
     whatsapp = tmp_path / "IMG-20230415-WA0001.jpg"
     pyvips.Image.thumbnail(str(base), 800).jpegsave(str(whatsapp), Q=40, strip=True)
-    other = make_jpeg(tmp_path / "otra.jpg", size=(1600, 1200), color=(20, 200, 40), pattern=1)
+    other = make_scene(tmp_path / "otra.jpg", 2)
     return base, whatsapp, other
 
 
@@ -432,27 +438,73 @@ def test_duplicates_dismiss_is_remembered(
     assert owner.get(f"/api/v1/spaces/{space}/duplicates").json() == []
 
 
-def test_resolve_obvious(owner: Person, worker: Worker, tmp_path: Path) -> None:
-    import shutil
+def _obvious(owner: Person, space: str, **params: str) -> dict[str, Any]:
+    url = f"/api/v1/spaces/{space}/duplicates/resolve-obvious"
+    result: dict[str, Any] = owner.post(url, params=params).json()
+    return result
 
+
+def test_resolve_obvious(owner: Person, worker: Worker, tmp_path: Path) -> None:
     space = owner.spaces["Pareja"]
-    base, _, _ = _similar_set(tmp_path)
-    # La misma imagen, recomprimida sin cambiar de tamaño: casi idéntica (distancia mínima)
+    base, whatsapp, _ = _similar_set(tmp_path)
+    keep = upload(owner, space, base, chunk=1 << 20)
+    lose = upload(owner, space, whatsapp, chunk=1 << 20)
+    drain(worker)
+    assert _obvious(owner, space) == {"groups": 1, "keep": 1, "trash": 1, "trashed": [], "group_ids": []}
+    assert _obvious(owner, space, apply="true")["trashed"] == [lose]
+    assert owner.get(f"/api/v1/assets/{keep}").json()["trashed_at"] is None
+    assert owner.get(f"/api/v1/spaces/{space}/duplicates").json() == []
+
+
+def test_resolve_obvious_only_takes_copies_of_the_one_it_keeps(
+    owner: Person, worker: Worker, tmp_path: Path
+) -> None:
+    """En un grupo caben una foto, su copia y otra que solo se le parece: esa se sigue proponiendo."""
     import pyvips
 
-    copy = tmp_path / "copia.jpg"
-    pyvips.Image.new_from_file(str(base)).jpegsave(str(copy), Q=50, strip=True)
-    keep = upload(owner, space, base, chunk=1 << 20)
-    lose = upload(owner, space, copy, chunk=1 << 20)
+    from app.media.process import compute_dhash, hamming
+
+    space = owner.spaces["Pareja"]
+    base, whatsapp, _ = _similar_set(tmp_path)
+    alike = make_scene(tmp_path / "parecida.jpg", 1, size=(1200, 900), changed=3)
+    a, b = (compute_dhash(pyvips.Image.new_from_file(str(p))) for p in (base, alike))
+    assert 2 < hamming(a, b) <= 6
+
+    keep, copy, other = (upload(owner, space, p, chunk=1 << 20) for p in (base, whatsapp, alike))
+    batch(owner, space, [copy], "favorite", value=True)
     drain(worker)
-    preview = owner.post(f"/api/v1/spaces/{space}/duplicates/resolve-obvious").json()
-    assert preview == {"groups": 1, "keep": 1, "trash": 1, "trashed": [], "group_ids": []}
-    applied = owner.post(
-        f"/api/v1/spaces/{space}/duplicates/resolve-obvious", params={"apply": "true"}
-    ).json()
-    assert applied["trashed"] == [lose]
-    assert owner.get(f"/api/v1/assets/{keep}").json()["trashed_at"] is None
-    assert shutil is not None
+    groups = owner.get(f"/api/v1/spaces/{space}/duplicates").json()
+    assert [len(g["members"]) for g in groups] == [3]
+    applied = _obvious(owner, space, apply="true")
+    assert applied["trashed"] == [copy] and applied["trash"] == 1
+    left = owner.get(f"/api/v1/spaces/{space}/duplicates").json()
+    assert [{m["id"] for m in g["members"]} for g in left] == [{keep, other}]
+    assert left[0]["distance"] == hamming(a, b)
+    # la favorita pasa a la que se conserva, no a la que solo se parece
+    assert owner.get(f"/api/v1/assets/{keep}").json()["is_favorite"]
+    assert not owner.get(f"/api/v1/assets/{other}").json()["is_favorite"]
+    # y no hay nada más que quitar
+    assert _obvious(owner, space)["groups"] == 0
+
+
+def test_bursts_are_never_obvious(owner: Person, worker: Worker, tmp_path: Path) -> None:
+    """Dos fotos seguidas dan la misma huella, pero las dos salieron de la cámara: decide una persona."""
+    space = owner.spaces["Pareja"]
+    for i, size in enumerate([(1600, 1200), (1200, 900)]):
+        photo = _dated(make_scene(tmp_path / f"r{i}.jpg", 3, size=size), f"2023:04:15 18:30:1{i}")
+        upload(owner, space, photo, chunk=1 << 20)
+    drain(worker)
+    assert len(owner.get(f"/api/v1/spaces/{space}/duplicates").json()) == 1
+    assert _obvious(owner, space)["groups"] == 0
+
+
+def test_plain_images_are_not_alike(owner: Person, worker: Worker, tmp_path: Path) -> None:
+    """Un fondo liso no tiene huella: una captura en blanco y una foto del cielo no son la misma."""
+    space = owner.spaces["Pareja"]
+    for i in range(2):
+        upload(owner, space, make_jpeg(tmp_path / f"liso{i}.jpg", pattern=0, color=(90 * i, 90, 140)))
+    drain(worker)
+    assert owner.get(f"/api/v1/spaces/{space}/duplicates").json() == []
 
 
 def test_activity(owner: Person, three: list[str], engine: Engine, new_client) -> None:  # type: ignore[no-untyped-def]

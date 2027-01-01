@@ -56,6 +56,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - El resumen del año ya no falla entero porque una foto no se pueda leer, y si falla se vuelve a intentar al día
   siguiente.
 - Administración ya no enseña como fallo un trabajo que después salió bien.
+- «Resolver las evidentes» solo manda a la papelera copias de verdad. Comparaba las fotos en cadena, así que
+  se llevaba también las de una ráfaga y otras que solo se parecían: ahora cada una se compara con la que se queda,
+  dos fotos de cámara hechas a distinta hora no son nunca copias, y lo dudoso sigue pendiente de mirar.
+- Una foto en negro, blanca o lisa ya no «se parece» a todas las demás lisas.
 
 ### Seguridad
 

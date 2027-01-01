@@ -17,12 +17,17 @@ from sqlalchemy.dialects.postgresql import BIT, insert
 from sqlalchemy.orm import Session
 
 from app.db.models import AlbumAsset, Asset, Blob, DuplicateDismissal, DuplicateGroup, DuplicateMember, User
+from app.media.process import hamming
 from app.services import audit, trash
 from app.services.audit import RequestInfo
 from app.services.errors import Invalid, NotFound
 from app.services.spaces import SpaceAccess
 
 OBVIOUS_DISTANCE = 2
+# Un fondo liso o un degradado dan una huella toda a ceros o toda a unos: no dice nada de la foto, y dos
+# imágenes que no tienen que ver saldrían como idénticas.
+BLANK = (0, -1)
+MIN_DETAIL = 4  # para decidir sin preguntar hacen falta al menos estos bits distintos del fondo
 
 
 def _hamming_sql(phash: int) -> ColumnElement[int]:
@@ -33,7 +38,7 @@ def _hamming_sql(phash: int) -> ColumnElement[int]:
 
 def detect_for(db: Session, asset: Asset, max_distance: int) -> DuplicateGroup | None:
     """Busca parecidas de un elemento recién procesado y lo agrupa con ellas."""
-    if asset.phash is None or asset.kind != "photo" or asset.trashed_at is not None:
+    if asset.phash is None or asset.phash in BLANK or asset.kind != "photo" or asset.trashed_at is not None:
         return None
     distance = _hamming_sql(asset.phash)
     dismissed = select(DuplicateDismissal).where(
@@ -49,6 +54,7 @@ def detect_for(db: Session, asset: Asset, max_distance: int) -> DuplicateGroup |
             Asset.id != asset.id,
             Asset.kind == "photo",
             Asset.phash.is_not(None),
+            Asset.phash.not_in(BLANK),
             Asset.trashed_at.is_(None),
             distance <= max_distance,
             ~dismissed.exists(),
@@ -140,10 +146,16 @@ def resolve(
     group: DuplicateGroup,
     keep: list[uuid.UUID],
     request: RequestInfo,
+    only: list[uuid.UUID] | None = None,
 ) -> list[uuid.UUID]:
-    """Se queda con ``keep`` y manda las demás a la papelera. Las conservadas heredan álbumes,
-    favorita y descripción de las descartadas. Devuelve las enviadas a la papelera."""
+    """Se queda con ``keep`` y manda las demás a la papelera (o, con ``only``, solo esas: el resto del grupo
+    se queda como estaba y pendiente de que alguien lo mire). Las conservadas heredan álbumes, favorita y
+    descripción de las descartadas. Devuelve las enviadas a la papelera."""
     found = members(db, group.id)
+    rest: list[Member] = []
+    if only is not None:
+        rest = [m for m in found if m.asset.id not in only]
+        found = [m for m in found if m.asset.id in only or m.asset.id in keep]
     ids = {m.asset.id for m in found}
     if not keep or not set(keep) <= ids:
         raise Invalid("Elige al menos una foto del grupo para conservar", code="invalid_keep")
@@ -171,9 +183,12 @@ def resolve(
             )
     loser_ids = [loser.id for loser in losers]
     trash.move_to_trash(db, acc, user, loser_ids, request)
-    group.status = "resolved"
-    group.resolved_at = datetime.now(UTC)
-    group.resolved_by = user.id
+    if len(rest) > 1:
+        group.distance = min(distance(a, b) for i, a in enumerate(rest) for b in rest[i + 1 :])
+    else:
+        group.status = "resolved"
+        group.resolved_at = datetime.now(UTC)
+        group.resolved_by = user.id
     audit.record(
         db,
         "duplicates.resolved",
@@ -211,13 +226,36 @@ def dismiss(db: Session, acc: SpaceAccess, user: User, group: DuplicateGroup, re
     )
 
 
+def distance(a: Member, b: Member) -> int:
+    if a.asset.phash is None or b.asset.phash is None:
+        return 64
+    return hamming(a.asset.phash, b.asset.phash)
+
+
+def is_copy(best: Member, other: Member) -> bool:
+    """¿``other`` es una copia peor de ``best``, sin lugar a dudas? Solo eso se descarta sin preguntar."""
+    fingerprint = best.asset.phash
+    if fingerprint is None or not MIN_DETAIL <= (fingerprint & (1 << 64) - 1).bit_count() <= 64 - MIN_DETAIL:
+        return False
+    if distance(best, other) > OBVIOUS_DISTANCE or score(best) <= score(other):
+        return False
+    if best.asset.taken_at_source == other.asset.taken_at_source == "exif":
+        # Las dos salieron de la cámara: una ráfaga da huellas iguales y son fotos distintas. Solo es una
+        # copia si se hizo en el mismo momento y está reducida.
+        return best.asset.taken_at_local == other.asset.taken_at_local and score(best)[0] > score(other)[0]
+    return True
+
+
 def obvious(db: Session, space_id: uuid.UUID) -> list[tuple[DuplicateGroup, Member, list[Member]]]:
-    """Grupos evidentes: casi idénticos y con una mejor clara."""
+    """Copias evidentes: (grupo, la que se conserva, las que sobran).
+
+    Se compara cada foto con la que se conserva. La distancia del grupo no sirve: es la de la pareja más
+    parecida, y en el mismo grupo caben otras fotos que solo se parecen.
+    """
     result = []
     for group, found in pending_groups(db, space_id):
-        if group.distance > OBVIOUS_DISTANCE:
-            continue
-        best, rest = found[0], found[1:]
-        if score(best) > score(rest[0]):
-            result.append((group, best, rest))
+        best = found[0]
+        copies = [m for m in found[1:] if is_copy(best, m)]
+        if copies:
+            result.append((group, best, copies))
     return result
