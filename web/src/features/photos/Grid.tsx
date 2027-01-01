@@ -16,6 +16,7 @@ import {
   type Row,
 } from "./layout";
 import styles from "./photos.module.css";
+import { movedBy } from "./anchor";
 import { Scrubber } from "./Scrubber";
 import { Thumb } from "./Thumb";
 import { usePinchSize } from "./usePinchSize";
@@ -169,9 +170,16 @@ export function Grid({
   const last = virtualRows[virtualRows.length - 1];
   const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
+  // Si entran fotos más arriba de lo que se está viendo, lo que se ve no se mueve de su sitio.
+  const shown = useRef({ rows, items, width, size });
+  useLayoutEffect(() => {
     virtualizer.measure();
-  }, [rows, virtualizer]);
+    const before = shown.current;
+    shown.current = { rows, items, width, size };
+    if (before.rows === rows || before.width !== width || before.size !== size) return;
+    const moved = movedBy(before, { rows, items }, window.scrollY - offsetTop);
+    if (moved !== 0) window.scrollBy(0, moved);
+  }, [rows, items, width, size, offsetTop, virtualizer]);
 
   useEffect(() => {
     if (loadMore && last && hasMore && last.index >= rows.length - 6) loadMore();
@@ -267,6 +275,7 @@ export function Grid({
       {scrubber && (
         <Scrubber
           height={total}
+          screens={layout === "mosaic" ? 2 : 3}
           dayAt={(offset) => {
             const v = virtualizer.getVirtualItemForOffset(offset);
             return v ? rows[v.index]?.day : undefined;

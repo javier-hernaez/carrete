@@ -157,7 +157,7 @@ describe("línea temporal y visor", () => {
     expect(await screen.findByText("4 elementos")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /15 de abril de 2023/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /14 de abril de 2023/i })).toBeInTheDocument();
-    expect(screen.getByText("Procesando…")).toBeInTheDocument();
+    expect(await screen.findByText("Procesando…")).toBeInTheDocument();
     expect(screen.getByText(/▶ 0:12/)).toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: /Foto del sábado, 15 de abril de 2023/ })[0]!);

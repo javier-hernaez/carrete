@@ -11,7 +11,9 @@ interface ScrubberProps {
   height: number;
   /** Día de lo que hay en una posición de la página (para la etiqueta mientras se arrastra). */
   dayAt: (offset: number) => string | undefined;
-  onDragging: (dragging: boolean) => void;
+  onDragging?: (dragging: boolean) => void;
+  /** Cuántas pantallas hay que tener por recorrer para que salga. */
+  screens?: number;
 }
 
 function maxScroll() {
@@ -25,7 +27,7 @@ function maxScroll() {
  * Es un atajo para el dedo o el ratón: la página se sigue desplazando con el teclado y el lector de
  * pantalla como siempre, así que se oculta a las tecnologías de apoyo.
  */
-export function Scrubber({ height, dayAt, onDragging }: ScrubberProps) {
+export function Scrubber({ height, dayAt, onDragging, screens = 3 }: ScrubberProps) {
   const track = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   const grab = useRef<number | null>(null);
@@ -38,7 +40,7 @@ export function Scrubber({ height, dayAt, onDragging }: ScrubberProps) {
 
   const [dragging, setDragging] = useState(false);
   // Solo merece la pena con mucho que recorrer.
-  const tall = height > window.innerHeight * 3;
+  const tall = height > window.innerHeight * screens;
 
   useEffect(() => {
     if (!tall) return;
@@ -92,7 +94,7 @@ export function Scrubber({ height, dayAt, onDragging }: ScrubberProps) {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     grab.current = e.clientY - e.currentTarget.getBoundingClientRect().top;
-    onDragging(true);
+    onDragging?.(true);
     setDragging(true);
     setVisible(true);
   };
@@ -101,7 +103,7 @@ export function Scrubber({ height, dayAt, onDragging }: ScrubberProps) {
     grab.current = null;
     setLabel(null);
     setDragging(false);
-    onDragging(false);
+    onDragging?.(false);
     window.setTimeout(() => {
       if (grab.current === null) setVisible(false);
     }, HIDE_AFTER_MS);
