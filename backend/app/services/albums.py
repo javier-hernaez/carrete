@@ -1,4 +1,4 @@
-"""Álbumes: crear, renombrar, portada, descripción, orden por fecha o manual, eliminar.
+"""Álbumes: crear, renombrar, portada, descripción, orden por fecha o manual, fijar, unir, eliminar.
 
 Eliminar un álbum nunca elimina sus elementos. El orden manual usa un índice fraccionario: insertar
 entre dos elementos es tomar el punto medio de sus posiciones, sin reescribir el resto.
@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Select, and_, delete, func, select
+from sqlalchemy import Select, and_, delete, func, literal, select
+from sqlalchemy import update as sql_update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.db.models import Album, AlbumAsset, Asset, User
+from app.db.models import Album, AlbumAsset, Asset, AssetTag, Import, User
 from app.services import audit
 from app.services.audit import RequestInfo
 from app.services.errors import Invalid, NotFound
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 AnySelect = Select[*tuple[Any, ...]]
 
 MAX_NAME = 120
+MAX_NOTES = 5000
 MIN_GAP = 1e-9
 
 
@@ -58,6 +60,9 @@ class AlbumSummary:
     cover_asset_id: uuid.UUID | None
     first: datetime | None
     last: datetime | None
+    videos: int
+    uploaders: list[uuid.UUID]
+    tags: list[uuid.UUID]
 
 
 def list_albums(db: Session, space_id: uuid.UUID) -> list[AlbumSummary]:
@@ -68,24 +73,50 @@ def list_albums(db: Session, space_id: uuid.UUID) -> list[AlbumSummary]:
             func.count().label("count"),
             func.min(Asset.taken_at_local).label("first"),
             func.max(Asset.taken_at_local).label("last"),
-            # Portada por defecto: el elemento más reciente del álbum.
-            (func.array_agg(Asset.id).filter(visible)).label("ids"),
+            func.count().filter(Asset.kind == "video").label("videos"),
+            func.array_agg(Asset.uploaded_by.distinct())
+            .filter(Asset.uploaded_by.is_not(None))
+            .label("uploaders"),
         )
         .join(Asset, Asset.id == AlbumAsset.asset_id)
         .where(visible)
         .group_by(AlbumAsset.album_id)
         .subquery()
     )
+    tagged = (
+        select(
+            AlbumAsset.album_id.label("album_id"), func.array_agg(AssetTag.tag_id.distinct()).label("tags")
+        )
+        .join(AssetTag, AssetTag.asset_id == AlbumAsset.asset_id)
+        .join(Asset, Asset.id == AlbumAsset.asset_id)
+        .where(visible)
+        .group_by(AlbumAsset.album_id)
+        .subquery()
+    )
     rows = db.execute(
-        select(Album, stats.c.count, stats.c.first, stats.c.last, stats.c.ids)
+        select(
+            Album,
+            stats.c.count,
+            stats.c.first,
+            stats.c.last,
+            stats.c.videos,
+            stats.c.uploaders,
+            tagged.c.tags,
+        )
         .outerjoin(stats, stats.c.album_id == Album.id)
+        .outerjoin(tagged, tagged.c.album_id == Album.id)
         .where(Album.space_id == space_id)
         .order_by(stats.c.last.desc().nulls_last(), Album.name)
     ).all()
     result = []
-    for album, count, first, last, ids in rows:
-        cover = album.cover_asset_id or (_latest(db, album.id) if ids else None)
-        result.append(AlbumSummary(album, int(count or 0), cover, first, last))
+    for album, count, first, last, videos, uploaders, tags in rows:
+        # Portada por defecto: el elemento más reciente del álbum.
+        cover = album.cover_asset_id or (_latest(db, album.id) if count else None)
+        result.append(
+            AlbumSummary(
+                album, int(count or 0), cover, first, last, int(videos or 0), uploaders or [], tags or []
+            )
+        )
     return result
 
 
@@ -94,7 +125,8 @@ def _latest(db: Session, album_id: uuid.UUID) -> uuid.UUID | None:
         select(Asset.id)
         .join(AlbumAsset, AlbumAsset.asset_id == Asset.id)
         .where(AlbumAsset.album_id == album_id, Asset.trashed_at.is_(None), Asset.review_state != "discarded")
-        .order_by(Asset.taken_at_local.desc())
+        # Recién subidas aún no tienen miniatura: mientras haya otra que sí, mejor esa.
+        .order_by((Asset.processing_state == "ready").desc(), Asset.taken_at_local.desc())
         .limit(1)
     )
 
@@ -130,6 +162,7 @@ def update(
     notes: str | None,
     cover_asset_id: uuid.UUID | None,
     sort_mode: str | None,
+    pinned: bool | None,
     request: RequestInfo,
 ) -> None:
     changes: dict[str, Any] = {}
@@ -153,6 +186,8 @@ def update(
         album.cover_asset_id = cover_asset_id
     if sort_mode is not None:
         album.sort_mode = sort_mode
+    if pinned is not None:
+        album.pinned = pinned
     if changes:
         audit.record(
             db,
@@ -178,6 +213,101 @@ def remove(db: Session, album: Album, user: User, request: RequestInfo) -> None:
         detail={"name": album.name},
     )
     db.delete(album)  # album_assets se borra en cascada; los elementos no se tocan
+
+
+def merge(
+    db: Session,
+    space_id: uuid.UUID,
+    album_id: uuid.UUID,
+    others: list[uuid.UUID],
+    user: User,
+    request: RequestInfo,
+) -> int:
+    """Une ``others`` a ``album_id``, que conserva nombre, portada y enlaces. Ninguna foto se borra y las
+    que estaban en varios quedan una vez, a continuación de las que ya había."""
+    wanted = {album_id, *others}
+    # Bloqueados hasta el final, y siempre en el mismo orden: así ninguna foto que esté entrando en uno de
+    # ellos se queda por el camino, y dos uniones cruzadas no se esperan la una a la otra.
+    locked = {
+        album.id: album
+        for album in db.scalars(
+            select(Album)
+            .where(Album.space_id == space_id, Album.id.in_(wanted))
+            .order_by(Album.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    }
+    if set(locked) != wanted:
+        raise NotFound("Ese álbum no existe")
+    target = locked[album_id]
+    sources = [locked[i] for i in dict.fromkeys(others) if i != album_id]
+    if not sources:
+        raise Invalid("Elige otro álbum con el que unirlo", code="same_album")
+
+    # La descripción de los demás va a las notas: la de este se ve con el enlace público y ellas no.
+    notes = [target.notes] if target.notes else []
+    for source in sources:
+        own = "\n".join(text for text in (source.description, source.notes) if text)
+        if own:
+            notes.append(f"{source.name}: {own}")
+    joined = "\n\n".join(notes)
+    if len(joined) > MAX_NOTES:
+        raise Invalid("Las notas de los álbumes no caben juntas: acorta alguna", code="notes_too_long")
+    target.notes = joined or None
+
+    moved = 0
+    for source in sources:
+        start = _next_position(db, target.id)
+        rank = func.row_number().over(order_by=(AlbumAsset.position, AlbumAsset.asset_id))
+        moved += len(
+            db.execute(
+                insert(AlbumAsset)
+                .from_select(
+                    ["album_id", "asset_id", "position", "added_at", "added_by"],
+                    select(
+                        literal(target.id),
+                        AlbumAsset.asset_id,
+                        start - 1 + rank,
+                        AlbumAsset.added_at,
+                        AlbumAsset.added_by,
+                    ).where(AlbumAsset.album_id == source.id),
+                )
+                .on_conflict_do_nothing()
+                .returning(AlbumAsset.asset_id)
+            ).all()
+        )
+        target.pinned = target.pinned or source.pinned
+        target.absorbed = [*target.absorbed, source.id, *source.absorbed]
+        db.execute(sql_update(Import).where(Import.album_id == source.id).values(album_id=target.id))
+        db.delete(source)
+    db.flush()
+    audit.record(
+        db,
+        "album.merged",
+        actor_id=user.id,
+        space_id=space_id,
+        target_type="album",
+        target_id=target.id,
+        request=request,
+        detail={"album": target.name, "merged": [s.name for s in sources], "count": moved},
+    )
+    return moved
+
+
+def destination(db: Session, space_id: uuid.UUID, album_id: uuid.UUID) -> Album | None:
+    """El álbum al que va algo que se está subiendo: ese o, si entretanto se unió a otro, el otro. Queda
+    retenido hasta confirmar, para que no lo unan justo mientras entra la foto."""
+    for condition in (Album.id == album_id, Album.absorbed.any(album_id)):  # type: ignore[arg-type]
+        album = db.scalar(
+            select(Album)
+            .where(Album.space_id == space_id, condition)
+            .with_for_update(read=True, key_share=True)
+            .limit(1)
+        )
+        if album is not None:
+            return album
+    return None
 
 
 def _next_position(db: Session, album_id: uuid.UUID) -> float:
@@ -262,8 +392,8 @@ def manual_order(stmt: AnySelect, album_id: uuid.UUID) -> AnySelect:
 
 def add_on_upload(db: Session, space_id: uuid.UUID, album_id: uuid.UUID, asset_id: uuid.UUID) -> None:
     """Álbum elegido al subir: entra en el álbum y, por estar en uno, no pasa por Revisar."""
-    album = db.get(Album, album_id)
-    if album is not None and album.space_id == space_id:
+    album = destination(db, space_id, album_id)
+    if album is not None:
         add_assets(db, album, [asset_id], None)
 
 

@@ -22,7 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.ids import uuid7
@@ -511,6 +511,11 @@ class Album(TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("assets.id", ondelete="SET NULL")
     )
     sort_mode: Mapped[str] = mapped_column(Text, nullable=False, server_default="date")
+    pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # Los que se unieron a este: lo que aún estaba subiéndose a ellos acaba aquí.
+    absorbed: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), nullable=False, server_default=text("'{}'")
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

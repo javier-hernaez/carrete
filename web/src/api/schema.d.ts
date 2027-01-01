@@ -1073,6 +1073,26 @@ export interface paths {
         patch: operations["update_album_api_v1_spaces__space_id__albums__album_id__patch"];
         trace?: never;
     };
+    "/api/v1/spaces/{space_id}/albums/{album_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Albums
+         * @description Une otros álbumes a este: sus fotos pasan aquí y ellos desaparecen, con sus enlaces públicos.
+         */
+        post: operations["merge_albums_api_v1_spaces__space_id__albums__album_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spaces/{space_id}/albums/{album_id}/reorder": {
         parameters: {
             query?: never;
@@ -1835,6 +1855,8 @@ export interface components {
             name: string;
             /** Notes */
             notes: string | null;
+            /** Pinned */
+            pinned: boolean;
             /** Shared */
             shared: boolean;
             /**
@@ -1842,6 +1864,12 @@ export interface components {
              * @enum {string}
              */
             sort_mode: "date" | "manual";
+            /** Tag Ids */
+            tag_ids: string[];
+            /** Uploader Ids */
+            uploader_ids: string[];
+            /** Videos */
+            videos: number;
         };
         /** AlbumPatch */
         AlbumPatch: {
@@ -1853,6 +1881,8 @@ export interface components {
             name?: string | null;
             /** Notes */
             notes?: string | null;
+            /** Pinned */
+            pinned?: boolean | null;
             /** Sort Mode */
             sort_mode?: ("date" | "manual") | null;
         };
@@ -2607,6 +2637,11 @@ export interface components {
             items: components["schemas"]["AssetOut"][];
             /** Year */
             year: number;
+        };
+        /** MergeIn */
+        MergeIn: {
+            /** Album Ids */
+            album_ids: string[];
         };
         /** MonthCount */
         MonthCount: {
@@ -5221,6 +5256,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AlbumPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_albums_api_v1_spaces__space_id__albums__album_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIn"];
             };
         };
         responses: {

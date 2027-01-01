@@ -25,7 +25,12 @@ class AlbumOut(BaseModel):
     sort_mode: Literal["date", "manual"]
     first: datetime | None
     last: datetime | None
+    pinned: bool
     shared: bool  # tiene algún enlace público en vigor
+    # Lo que hay dentro, para filtrar la lista
+    videos: int
+    uploader_ids: list[uuid.UUID]
+    tag_ids: list[uuid.UUID]
 
 
 class AlbumIn(BaseModel):
@@ -40,6 +45,11 @@ class AlbumPatch(BaseModel):
     notes: str | None = Field(default=None, max_length=5000)
     cover_asset_id: uuid.UUID | None = None
     sort_mode: Literal["date", "manual"] | None = None
+    pinned: bool | None = None
+
+
+class MergeIn(BaseModel):
+    album_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
 
 
 class ReorderIn(BaseModel):
@@ -60,7 +70,11 @@ def _out(summary: albums.AlbumSummary, shared: set[uuid.UUID]) -> AlbumOut:
         sort_mode=a.sort_mode,  # type: ignore[arg-type]
         first=summary.first,
         last=summary.last,
+        pinned=a.pinned,
         shared=a.id in shared,
+        videos=summary.videos,
+        uploader_ids=summary.uploaders,
+        tag_ids=summary.tags,
     )
 
 
@@ -104,6 +118,7 @@ def update_album(
         notes=body.notes,
         cover_asset_id=body.cover_asset_id,
         sort_mode=body.sort_mode,
+        pinned=body.pinned,
         request=info,
     )
     db.commit()
@@ -116,6 +131,17 @@ def delete_album(space_id: uuid.UUID, album_id: uuid.UUID, current: FullAuth, db
     spaces.access(db, current.user, space_id, "collaborator")
     albums.remove(db, albums.get(db, space_id, album_id), current.user, info)
     db.commit()
+
+
+@router.post("/spaces/{space_id}/albums/{album_id}/merge", response_model=AlbumOut)
+def merge_albums(
+    space_id: uuid.UUID, album_id: uuid.UUID, body: MergeIn, current: FullAuth, db: DB, info: ReqInfo
+) -> AlbumOut:
+    """Une otros álbumes a este: sus fotos pasan aquí y ellos desaparecen, con sus enlaces públicos."""
+    spaces.access(db, current.user, space_id, "collaborator")
+    albums.merge(db, space_id, album_id, body.album_ids, current.user, info)
+    db.commit()
+    return get_album(space_id, album_id, current, db)
 
 
 @router.post("/spaces/{space_id}/albums/{album_id}/reorder", status_code=204)

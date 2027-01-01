@@ -263,6 +263,8 @@ export const api = {
     apiFetch<Album>(`/api/v1/spaces/${space}/albums`, json({ name, asset_ids })),
   updateAlbum: (space: string, id: string, body: S["AlbumPatch"]) =>
     apiFetch<Album>(`/api/v1/spaces/${space}/albums/${id}`, patch(body)),
+  mergeAlbums: (space: string, into: string, album_ids: string[]) =>
+    apiFetch<Album>(`/api/v1/spaces/${space}/albums/${into}/merge`, json({ album_ids })),
   deleteAlbum: (space: string, id: string) =>
     apiFetch<undefined>(`/api/v1/spaces/${space}/albums/${id}`, del),
   reorderAlbum: (space: string, id: string, body: S["ReorderIn"]) =>
