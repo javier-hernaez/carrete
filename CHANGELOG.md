@@ -37,6 +37,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
   aún se estuviera subiendo a ellos llega también. Sus notas se conservan y sus enlaces públicos dejan de valer.
 - Filtro «Personas» siempre a mano dentro del álbum, el primero.
 
+### Añadido — Ubicación
+
+- Una foto que entró sin ubicación, porque Android se la quitó al subirla, se arregla subiéndola otra vez con el
+  permiso dado: el original completo ocupa el sitio del otro, sin duplicarse y con sus álbumes, etiquetas y
+  comentarios. Y si lo que llega es la copia sin ubicación de una que ya estaba entera, no se añade.
+- Los vídeos de Android recuperan la suya sin volver a subirlos: queda en un borrador dentro del propio fichero.
+- `carrete locations` arregla así lo que ya había: manda a la papelera las repetidas sin ubicación y dice cuántas
+  fotos siguen sin ella.
+
 ### Cambiado
 
 - La lista de álbumes va por años según la fecha de las fotos, lo último primero, y en el móvil uno por fila.
