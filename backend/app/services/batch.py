@@ -11,11 +11,11 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import Asset, Blob, User
-from app.media import rotate
+from app.media import dates, rotate
 from app.services import albums, audit, spaces, tags, trash
 from app.services.audit import RequestInfo
 from app.services.errors import Invalid
@@ -160,6 +160,14 @@ def apply(
             minutes = params.get("minutes")
             if not isinstance(minutes, int) or minutes == 0 or abs(minutes) > 100 * 365 * 24 * 60:
                 raise Invalid("Desplazamiento no válido", code="invalid_shift")
+            ends = db.execute(
+                select(func.min(Asset.taken_at_local), func.max(Asset.taken_at_local)).where(in_space)
+            ).one()
+            for end in ends:
+                try:
+                    _in_calendar(end + timedelta(minutes=minutes))
+                except OverflowError as exc:
+                    raise Invalid("Desplazamiento no válido", code="invalid_shift") from exc
             count = _rowcount(
                 db.execute(
                     update(Asset)
@@ -280,4 +288,11 @@ def _parse_datetime(value: Any) -> datetime:
         parsed = datetime.fromisoformat(str(value))
     except ValueError as exc:
         raise Invalid("Fecha no válida (AAAA-MM-DDTHH:MM:SS)", code="invalid_date") from exc
-    return parsed.replace(tzinfo=None)  # hora de pared
+    return _in_calendar(parsed.replace(tzinfo=None))  # hora de pared
+
+
+def _in_calendar(when: datetime) -> datetime:
+    """Con una foto en el año 1 (o en el 9999) la línea temporal entera dejaba de abrirse."""
+    if not dates.MIN_EXIF_YEAR <= when.year <= 2200:
+        raise Invalid("Esa fecha no puede ser: revisa el año", code="invalid_date")
+    return when

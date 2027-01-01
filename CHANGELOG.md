@@ -65,6 +65,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - Una fecha de modificación imposible ya no hace fallar la subida cuando ya está todo subido.
 - Importar un ZIP con una entrada dañada se salta esa foto y lo dice, en vez de quedarse a medias; las fichas de
   Google con el nombre recortado o con número se encuentran; y una importación que falla se ve como fallida.
+- Si la portada elegida para un álbum está en la papelera, sale otra foto en vez de un hueco.
+- Los nombres larguísimos con tildes o emoji se recortan sin pasarse de lo que admite el disco.
+- Al fijar o mover fechas a mano, un año imposible se rechaza con un aviso claro.
 
 ### Seguridad
 

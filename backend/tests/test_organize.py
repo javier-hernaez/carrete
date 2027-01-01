@@ -507,6 +507,35 @@ def test_plain_images_are_not_alike(owner: Person, worker: Worker, tmp_path: Pat
     assert owner.get(f"/api/v1/spaces/{space}/duplicates").json() == []
 
 
+def test_cover_in_the_trash_is_not_shown(owner: Person, three: list[str], worker: Worker) -> None:
+    space = owner.spaces["Pareja"]
+    drain(worker)
+    url = f"/api/v1/spaces/{space}/albums"
+    album = owner.post(url, json={"name": "Viaje", "asset_ids": three}).json()["id"]
+    owner.patch(f"{url}/{album}", json={"cover_asset_id": three[0]})
+
+    def cover() -> str:
+        return str(next(a for a in owner.get(url).json() if a["id"] == album)["cover_asset_id"])
+
+    assert cover() == three[0]
+    batch(owner, space, [three[0]], "trash")
+    assert cover() in three[1:]
+    batch(owner, space, [three[0]], "restore")
+    assert cover() == three[0]
+
+
+def test_impossible_dates_do_not_break_the_timeline(owner: Person, three: list[str]) -> None:
+    space = owner.spaces["Pareja"]
+    for when in ("0001-01-01T00:00:00", "9999-12-31T23:59:59"):
+        assert batch(owner, space, three, "set_date", taken_at=when).status_code == 422
+    scanned = "1957-06-01T12:00:00"  # una de papel, escaneada
+    assert batch(owner, space, three, "set_date", taken_at=scanned).status_code == 200
+    century = 100 * 365 * 24 * 60
+    assert batch(owner, space, three, "shift_date", minutes=-century).status_code == 200
+    assert batch(owner, space, three, "shift_date", minutes=-century).status_code == 422
+    assert owner.get(f"/api/v1/spaces/{space}/timeline").status_code == 200
+
+
 def test_activity(owner: Person, three: list[str], engine: Engine, new_client) -> None:  # type: ignore[no-untyped-def]
     space = owner.spaces["Pareja"]
     owner.post(f"/api/v1/spaces/{space}/uploads/summary", json={"uploaded": 3, "duplicates": 0, "failed": 0})

@@ -455,6 +455,14 @@ def test_import_survives_damaged_entries(owner: Person, worker: Worker, tmp_path
     assert len(record["counts"]["errors"]) == 2
 
 
+def test_names_fit_in_the_disk() -> None:
+    family = "👨‍👩‍👧‍👦" * 30
+    assert len(safe_component(family).encode()) <= 200
+    name = file_name(f"{family}.jpg", datetime(2023, 4, 15, 18, 30), "jpg", normalized=True)
+    assert len(name.encode()) <= 200 and name.startswith("2023-04-15_183000_") and name.endswith(".jpg")
+    assert safe_component("a" * 300 + ".jpeg") == "a" * 115 + ".jpeg"
+
+
 def test_import_bad_zip(owner: Person, worker: Worker, tmp_path: Path) -> None:
     space = owner.spaces["Pareja"]
     broken = tmp_path / "rota.zip"

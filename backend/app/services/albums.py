@@ -108,10 +108,14 @@ def list_albums(db: Session, space_id: uuid.UUID) -> list[AlbumSummary]:
         .where(Album.space_id == space_id)
         .order_by(stats.c.last.desc().nulls_last(), Album.name)
     ).all()
+    chosen = {album.cover_asset_id for album, *_ in rows if album.cover_asset_id}
+    shown = set(db.scalars(select(Asset.id).where(Asset.id.in_(chosen), visible))) if chosen else set()
     result = []
     for album, count, first, last, videos, uploaders, tags in rows:
-        # Portada por defecto: el elemento más reciente del álbum.
-        cover = album.cover_asset_id or (_latest(db, album.id) if count else None)
+        # Portada por defecto: el elemento más reciente del álbum. También mientras la elegida esté en la
+        # papelera; si se recupera, vuelve a ser la portada.
+        cover = album.cover_asset_id if album.cover_asset_id in shown else None
+        cover = cover or (_latest(db, album.id) if count else None)
         result.append(
             AlbumSummary(
                 album, int(count or 0), cover, first, last, int(videos or 0), uploaders or [], tags or []
