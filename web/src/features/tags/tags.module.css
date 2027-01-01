@@ -16,7 +16,7 @@
   padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--color-surface-2);
+  background-color: var(--color-surface-2);
   color: var(--color-text);
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -24,12 +24,12 @@
 }
 
 .chip:hover {
-  background: var(--color-surface-3);
+  background-color: var(--color-surface-3);
 }
 
 .chipOn,
 .chipOn:hover {
-  background: var(--color-text);
+  background-color: var(--color-text);
   color: var(--color-bg);
 }
 

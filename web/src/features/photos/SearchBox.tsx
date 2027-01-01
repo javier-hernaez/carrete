@@ -7,7 +7,13 @@ import styles from "./photos.module.css";
 const DELAY = 300;
 
 /** Buscador siempre a la vista. «/» lleva a él desde el teclado. */
-export function SearchBox() {
+export function SearchBox({
+  label = "Buscar fotos",
+  placeholder = "Buscar «playa cádiz 2019»",
+}: {
+  label?: string;
+  placeholder?: string;
+}) {
   const [params, setParams] = useSearchParams();
   const applied = params.get("q") ?? "";
   const [text, setText] = useState(applied);
@@ -60,8 +66,8 @@ export function SearchBox() {
       <input
         ref={input}
         type="search"
-        aria-label="Buscar fotos"
-        placeholder="Buscar «playa cádiz 2019»"
+        aria-label={label}
+        placeholder={placeholder}
         enterKeyHint="search"
         autoComplete="off"
         maxLength={100}

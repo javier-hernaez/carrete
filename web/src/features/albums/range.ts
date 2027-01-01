@@ -26,3 +26,8 @@ export function byYear(albums: readonly Album[]): { year: string; albums: Album[
   }
   return out;
 }
+
+/** Los fijados van arriba y no se repiten en su año. */
+export function splitPinned(albums: readonly Album[]): { pinned: Album[]; rest: Album[] } {
+  return { pinned: albums.filter((a) => a.pinned), rest: albums.filter((a) => !a.pinned) };
+}

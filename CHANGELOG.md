@@ -30,17 +30,27 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - Varias carpetas de una vez, cada una a un álbum con su nombre: en el navegador, al soltarlas o elegir la que las
   contiene; en la app, marcándolas de la galería. Si ya hay un álbum con ese nombre, van a ese.
 - Notas en cada álbum, solo para quienes están en el espacio: no salen en el enlace público.
+- Fijar álbumes: los fijados salen arriba del todo, para todos los del espacio. En el menú del álbum, «Fijar arriba».
+- Buscar y filtrar la lista de álbumes: por nombre, notas o fecha escrita, año, quién subió las fotos, etiquetas
+  («Personas» la primera), con vídeos, con notas, con enlace público o sin fotos. Se combinan entre sí.
+- Unir álbumes: las fotos de los que se elijan pasan al que está abierto, sin repetirse y sin borrar ninguna. Lo que
+  aún se estuviera subiendo a ellos llega también. Sus notas se conservan y sus enlaces públicos dejan de valer.
 - Filtro «Personas» siempre a mano dentro del álbum, el primero.
 
 ### Cambiado
 
 - La lista de álbumes va por años según la fecha de las fotos, lo último primero, y en el móvil uno por fila.
+- El asa para deslizar rápido de Fotos sale también en la lista de álbumes y dentro de cada uno, con el mes por el
+  que se va.
 - Dentro del álbum, portada grande y fotos enteras, sin recortar en cuadrados; los días con pocas fotos van juntos.
 - Al pasar de foto, va pegada al dedo con la vecina asomando y sigue con el impulso; hacia abajo se cierra, y
   ampliar se hace donde están los dedos.
 
 ### Corregido
 
+- Mientras entraban fotos, en Fotos algunas quedaban bajo la cabecera de otro día hasta volver a abrir la app. Ahora
+  cada una va siempre con su fecha, los días se cuentan a la vez que llegan y lo que se está viendo no se mueve.
+- La portada de un álbum recién subido ya no sale como imagen rota mientras se prepara.
 - Una miniatura o vista previa que se quedó vacía por un apagón se rehace sola desde el original (se mira una vez al
   día), y lo que se genera se asegura en el disco antes de darlo por hecho. El original nunca estuvo afectado.
 - El resumen del año ya no falla entero porque una foto no se pueda leer, y si falla se vuelve a intentar al día

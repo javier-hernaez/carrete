@@ -47,6 +47,7 @@ import { isPeople, useTags, withPeople } from "../tags/tags";
 import { showToast } from "../toast/toast";
 import page from "../page.module.css";
 import { chaptersOf } from "./chapters";
+import { MergeDialog } from "./MergeDialog";
 import { albumRange } from "./range";
 import styles from "./albums.module.css";
 
@@ -116,7 +117,7 @@ function AlbumDetail({
   const chapters = useMemo(() => chaptersOf(items, manual), [items, manual]);
   const selection = useSelection(ids);
   const actions = useAssetActions(spaceId);
-  const [panel, setPanel] = useState<"share" | "more" | "edit" | "notes" | "delete" | null>(null);
+  const [panel, setPanel] = useState<"share" | "more" | "edit" | "notes" | "merge" | "delete" | null>(null);
   const [autoPlay, setAutoPlay] = useState(false);
   const [broken, setBroken] = useState<string | null>(null);
   const refresh = () =>
@@ -280,6 +281,7 @@ function AlbumDetail({
           items={items}
           days={chapters}
           layout="mosaic"
+          scrubber
           hasMore={assets.hasNextPage}
           loadMore={() => void assets.fetchNextPage()}
           onOpen={open}
@@ -363,11 +365,29 @@ function AlbumDetail({
               </div>
               <div className={styles.panelMenu}>
                 <Menu>
+                  <MenuItem
+                    icon="pin"
+                    onClick={() => {
+                      setPanel(null);
+                      update.mutate(
+                        { pinned: !a.pinned },
+                        {
+                          onSuccess: () =>
+                            showToast(a.pinned ? "Ya no está fijado" : "Fijado arriba, en Álbumes"),
+                        },
+                      );
+                    }}
+                  >
+                    {a.pinned ? "Dejar de fijar" : "Fijar arriba"}
+                  </MenuItem>
                   <MenuItem icon="edit" onClick={() => setPanel("edit")}>
                     Cambiar el nombre o la descripción
                   </MenuItem>
                   <MenuItem icon="edit" onClick={() => setPanel("notes")}>
                     {a.notes ? "Editar las notas" : "Añadir notas"}
+                  </MenuItem>
+                  <MenuItem icon="albums" onClick={() => setPanel("merge")}>
+                    Unir con otros álbumes…
                   </MenuItem>
                   <MenuItem icon="trash" danger onClick={() => setPanel("delete")}>
                     Eliminar el álbum…
@@ -399,6 +419,7 @@ function AlbumDetail({
           }}
         />
       )}
+      {panel === "merge" && <MergeDialog spaceId={spaceId} into={a} onClose={() => setPanel(null)} />}
       {panel === "delete" && (
         <Dialog title="Eliminar el álbum" onClose={() => setPanel(null)}>
           <p>Se elimina el álbum «{a.name}». Sus fotos no se borran: siguen en la línea temporal.</p>

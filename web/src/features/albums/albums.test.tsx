@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { mockApi, renderAt, SPACE_A } from "../../test/render";
 import { makeAsset } from "../photos/photos.test";
@@ -16,6 +16,12 @@ const ALBUM = {
   sort_mode: "date",
   first: "2025-08-12T10:00:00",
   last: "2025-08-15T20:00:00",
+  notes: null as string | null,
+  pinned: false,
+  shared: false,
+  videos: 0,
+  uploader_ids: [] as string[],
+  tag_ids: [] as string[],
 };
 
 describe("álbumes", () => {
@@ -69,6 +75,196 @@ describe("álbumes", () => {
         .map((l) => l.getAttribute("href")),
     ).toEqual(["/albumes/d", "/albumes/c", "/albumes/b", "/albumes/a"]);
     expect(within(main).getByRole("link", { name: /Volver en otoño/ })).toBeInTheDocument();
+  });
+
+  it("con muchos, sale el asa al deslizar y dice por qué mes se va", async () => {
+    let resized: (height: number) => void = () => undefined;
+    class Observer {
+      constructor(notify: (entries: unknown[]) => void) {
+        resized = (height) => notify([{ contentRect: { height, width: 390 }, target: document.body }]);
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", Observer);
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    let frame: FrameRequestCallback = () => undefined;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((fn) => ((frame = fn), 1));
+    const scroll = () => {
+      fireEvent.scroll(window);
+      act(() => frame(0));
+    };
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums`]: [
+        ALBUM,
+        { ...ALBUM, id: "viejo", name: "Lisboa", first: "2024-03-01T10:00:00", last: "2024-03-02T10:00:00" },
+      ],
+    });
+    renderAt("/albumes");
+    const main = await screen.findByRole("main");
+    const old = (await within(main).findByRole("link", { name: /Lisboa/ })).closest("li") as HTMLElement;
+    const handle = () => document.querySelector<HTMLElement>("[aria-hidden] > [class*=scrubberHandle]");
+    act(() => resized(600));
+    expect(handle()).toBeNull(); // caben casi todos: no hace falta
+
+    act(() => resized(5000));
+    vi.spyOn(old, "getBoundingClientRect").mockReturnValue({ top: -100 } as DOMRect);
+    window.scrollY = 1200;
+    scroll();
+    expect(handle()?.parentElement).toHaveAttribute("data-visible");
+    fireEvent.pointerDown(handle() as HTMLElement, { pointerId: 1, clientY: 10 });
+    scroll();
+    expect(screen.getByText("marzo 2024")).toBeInTheDocument();
+    fireEvent.pointerUp(handle() as HTMLElement, { pointerId: 1 });
+    window.scrollY = 0;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("busca y filtra la lista, y los filtros se combinan", async () => {
+    const [me, lucia] = ["00000000-0000-7000-8000-000000000001", "u2"];
+    const albums = [
+      { ...ALBUM, id: "a", name: "Nochevieja", first: "2024-12-31T20:00:00", last: "2025-01-01T03:00:00" },
+      { ...ALBUM, id: "b", name: "Cádiz", videos: 3, tag_ids: ["t1"], uploader_ids: [me, lucia] },
+      { ...ALBUM, id: "c", name: "Lisboa", last: "2023-05-02T10:00:00", first: "2023-05-01T10:00:00" },
+      { ...ALBUM, id: "d", name: "Boda", notes: "En la playa", tag_ids: ["t1"], uploader_ids: [me] },
+    ];
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums`]: albums,
+      [`/api/v1/spaces/${SPACE_A}/tags`]: [
+        { id: "t2", name: "Humor", count: 4 },
+        { id: "t1", name: "Personas", count: 7 },
+      ],
+      [`/api/v1/spaces/${SPACE_A}/members`]: [
+        { user_id: me, display_name: "Javier", role: "owner" },
+        { user_id: lucia, display_name: "Lucía", role: "owner" },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/albumes");
+    const main = await screen.findByRole("main");
+    const shown = () =>
+      within(main)
+        .queryAllByRole("link")
+        .map((l) => l.getAttribute("href")?.split("/").pop());
+    const group = await within(main).findByRole("group", { name: "Filtrar álbumes" });
+    const people = await within(group).findByRole("button", { name: /Personas/ });
+    expect(people).toHaveTextContent("Personas2");
+    expect(within(group).queryByRole("button", { name: /Humor/ })).not.toBeInTheDocument(); // en ninguno
+    expect(within(group).queryByRole("button", { name: /enlace/ })).not.toBeInTheDocument();
+
+    await user.click(people);
+    expect(shown()).toEqual(["b", "d"]);
+    expect(within(main).getByText("2 de 4")).toBeInTheDocument();
+    await user.click(within(group).getByRole("button", { name: /Con vídeos/ }));
+    expect(shown()).toEqual(["b"]);
+    await user.click(within(group).getByRole("button", { name: /Con notas/ }));
+    await user.click(await within(main).findByRole("button", { name: "Ver todos los álbumes" }));
+    expect(shown()).toHaveLength(4);
+
+    await user.selectOptions(within(group).getByLabelText("Año"), "2024");
+    expect(shown()).toEqual(["a"]); // empezó en 2024, aunque acabe en 2025
+    await user.click(within(group).getByRole("button", { name: "Todos" }));
+    await user.selectOptions(await within(group).findByLabelText("Con fotos de"), "Lucía");
+    expect(shown()).toEqual(["b"]);
+    await user.click(within(group).getByRole("button", { name: "Todos" }));
+
+    const box = within(main).getByRole("searchbox", { name: "Buscar álbumes" });
+    await user.type(box, "cadiz agosto");
+    await waitFor(() => expect(shown()).toEqual(["b"]));
+    await user.clear(box);
+    await user.type(box, "PLAYA");
+    await waitFor(() => expect(shown()).toEqual(["d"]));
+  });
+
+  it("si la portada aún se está procesando deja el hueco y vuelve a probar", async () => {
+    mockApi({ [`/api/v1/spaces/${SPACE_A}/albums`]: [ALBUM] });
+    renderAt("/albumes");
+    const main = await screen.findByRole("main");
+    await within(main).findByRole("link", { name: /Asturias/ });
+    const cover = () => main.querySelector("li img");
+    vi.useFakeTimers();
+    try {
+      fireEvent.error(cover() as Element);
+      expect(cover()).toBeNull(); // nada de imagen rota
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(cover()).toHaveAttribute("src", expect.stringMatching(/preview\?intento=1$/));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("los fijados van arriba, sin repetirse en su año", async () => {
+    let pinned = false;
+    const lisbon = { ...ALBUM, id: "viejo", name: "Lisboa", last: "2024-03-02T10:00:00" };
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums`]: () => [ALBUM, { ...lisbon, pinned }],
+      [`/api/v1/spaces/${SPACE_A}/albums/viejo`]: () => ({ ...lisbon, pinned }),
+      [`PATCH /api/v1/spaces/${SPACE_A}/albums/viejo`]: (init: RequestInit) => {
+        pinned = (JSON.parse(init.body as string) as { pinned: boolean }).pinned;
+        return { ...lisbon, pinned };
+      },
+      [`/api/v1/spaces/${SPACE_A}/assets`]: { items: [makeAsset(0), makeAsset(1)], next_cursor: null },
+    });
+    const user = userEvent.setup();
+    renderAt("/albumes/viejo");
+    await user.click(await screen.findByRole("button", { name: "Más opciones del álbum" }));
+    await user.click(screen.getByRole("button", { name: "Fijar arriba" }));
+    expect(await screen.findByText("Fijado arriba, en Álbumes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Más opciones del álbum" }));
+    expect(await screen.findByRole("button", { name: "Dejar de fijar" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getAllByRole("link", { name: "Álbumes" })[0]!);
+    const top = await screen.findByRole("region", { name: "Fijados" });
+    expect(within(top).getByRole("link", { name: /Lisboa/ })).toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(within(main).getAllByRole("link", { name: /Lisboa/ })).toHaveLength(1);
+    expect(
+      within(main)
+        .getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent),
+    ).toEqual(["Fijados", "2025"]);
+  });
+
+  it("une otros álbumes a este y avisa de los enlaces públicos", async () => {
+    const sent: unknown[] = [];
+    let merged = false;
+    mockApi({
+      [`/api/v1/spaces/${SPACE_A}/albums`]: () =>
+        merged
+          ? [{ ...ALBUM, count: 9 }]
+          : [
+              ALBUM,
+              { ...ALBUM, id: "b", name: "Móvil", shared: true },
+              { ...ALBUM, id: "c", name: "Cámara" },
+            ],
+      [`/api/v1/spaces/${SPACE_A}/albums/al1`]: () => ({ ...ALBUM, count: merged ? 9 : 2 }),
+      [`POST /api/v1/spaces/${SPACE_A}/albums/al1/merge`]: (init: RequestInit) => {
+        sent.push(JSON.parse(init.body as string));
+        merged = true;
+        return { ...ALBUM, count: 9 };
+      },
+      [`/api/v1/spaces/${SPACE_A}/assets`]: { items: [makeAsset(0), makeAsset(1)], next_cursor: null },
+    });
+    const user = userEvent.setup();
+    renderAt("/albumes/al1");
+    await user.click(await screen.findByRole("button", { name: "Más opciones del álbum" }));
+    await user.click(screen.getByRole("button", { name: "Unir con otros álbumes…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Unir a «Asturias»" });
+    expect(within(dialog).getByText(/No se borra ninguna foto/)).toBeInTheDocument();
+    const boxes = await within(dialog).findAllByRole("checkbox");
+    expect(boxes).toHaveLength(2); // él mismo no sale
+    expect(within(dialog).getByRole("button", { name: "Unir" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("checkbox", { name: /Cámara/ }));
+    expect(within(dialog).queryByText(/dejará de funcionar/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("checkbox", { name: /Móvil/ }));
+    expect(within(dialog).getByText(/enlace público de «Móvil» dejará/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Unir 2 álbumes" }));
+    expect(await screen.findByText("2 álbumes unidos a «Asturias»")).toBeInTheDocument();
+    expect(sent).toEqual([{ album_ids: ["b", "c"] }]);
+    expect(await screen.findByText("9 elementos")).toBeInTheDocument();
   });
 
   it("guarda notas y las enseña en el álbum", async () => {
