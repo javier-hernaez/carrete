@@ -249,6 +249,10 @@
             ],
             "title": "Notes"
           },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
           "shared": {
             "title": "Shared",
             "type": "boolean"
@@ -260,6 +264,26 @@
             ],
             "title": "Sort Mode",
             "type": "string"
+          },
+          "tag_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Tag Ids",
+            "type": "array"
+          },
+          "uploader_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Uploader Ids",
+            "type": "array"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
           }
         },
         "required": [
@@ -272,7 +296,11 @@
           "sort_mode",
           "first",
           "last",
-          "shared"
+          "pinned",
+          "shared",
+          "videos",
+          "uploader_ids",
+          "tag_ids"
         ],
         "title": "AlbumOut",
         "type": "object"
@@ -326,6 +354,17 @@
               }
             ],
             "title": "Notes"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
           },
           "sort_mode": {
             "anyOf": [
@@ -2475,6 +2514,25 @@
           "items"
         ],
         "title": "MemoryOut",
+        "type": "object"
+      },
+      "MergeIn": {
+        "properties": {
+          "album_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Album Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "album_ids"
+        ],
+        "title": "MergeIn",
         "type": "object"
       },
       "MonthCount": {
@@ -6855,6 +6913,70 @@
           }
         },
         "summary": "Update Album",
+        "tags": [
+          "álbumes"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/albums/{album_id}/merge": {
+      "post": {
+        "description": "Une otros álbumes a este: sus fotos pasan aquí y ellos desaparecen, con sus enlaces públicos.",
+        "operationId": "merge_albums_api_v1_spaces__space_id__albums__album_id__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "album_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Album Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merge Albums",
         "tags": [
           "álbumes"
         ]

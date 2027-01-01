@@ -26,6 +26,9 @@ describe("actividad y descartadas", () => {
     expect(phrase(entry("album.assets_added", { count: 1, album: "Boda" }))).toBe(
       "Lucía añadió 1 foto a «Boda»",
     );
+    expect(
+      phrase(entry("album.merged", { merged: ["Galicia 2", "Móvil"], album: "Galicia", count: 9 })),
+    ).toBe("Lucía unió «Galicia 2» y «Móvil» a «Galicia»");
     expect(phrase(entry("trash.emptied", { count: 3 }, null))).toBe("Alguien vació la papelera (3 fotos)");
     for (const action of [
       "asset.trashed",

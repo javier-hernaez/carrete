@@ -28,7 +28,9 @@ export function TagsPage() {
   if (!space) return null;
   const editor = canEdit(space);
   const refresh = () =>
-    Promise.all(["tags", "assets", "asset"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+    Promise.all(
+      ["tags", "assets", "asset", "albums"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    );
 
   return (
     <div className={styles.narrow}>

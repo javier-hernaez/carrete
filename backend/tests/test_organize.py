@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import Engine, text
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.jobs.worker import Worker
 from tests.helpers import Person, invite, join
-from tests.media_files import make_jpeg, sha256
+from tests.media_files import make_jpeg, make_video, sha256
 from tests.test_uploads import TUS, drain, tus_patch, upload
 
 
@@ -163,6 +164,148 @@ def test_upload_directly_into_album(owner: Person, tmp_path: Path) -> None:
     asset = tus_patch(owner, location, photo.read_bytes(), 0).headers["carrete-asset-id"]
     detail = owner.get(f"/api/v1/assets/{asset}").json()
     assert detail["albums"][0]["name"] == "Boda" and detail["review_state"] == "pending"
+
+
+def members(person: Person, space: str, album: str, **params: str) -> list[str]:
+    url = f"/api/v1/spaces/{space}/assets"
+    return [x["id"] for x in person.get(url, params={"album_id": album, **params}).json()["items"]]
+
+
+def test_pinned_album(owner: Person, engine: Engine, new_client) -> None:  # type: ignore[no-untyped-def]
+    space = owner.spaces["Pareja"]
+    album = owner.post(f"/api/v1/spaces/{space}/albums", json={"name": "Boda"}).json()
+    url = f"/api/v1/spaces/{space}/albums/{album['id']}"
+    assert album["pinned"] is False
+    assert owner.patch(url, json={"pinned": True}).json()["pinned"] is True
+    assert owner.patch(url, json={"name": "La boda"}).json()["pinned"] is True  # no se suelta al editar
+    lector = join(new_client(), engine, invite(owner, space, "viewer"), "lector")
+    assert lector.get(url).json()["pinned"] is True
+    assert lector.patch(url, json={"pinned": False}).status_code == 403
+    assert owner.patch(url, json={"pinned": False}).json()["pinned"] is False
+
+
+def test_album_list_says_what_is_inside(
+    owner: Person,
+    three: list[str],
+    tmp_path: Path,
+    engine: Engine,
+    new_client,  # type: ignore[no-untyped-def]
+) -> None:
+    space = owner.spaces["Pareja"]
+    a, b, c = three
+    other = join(new_client(), engine, invite(owner, space, "collaborator"), "lucia")
+    theirs = upload(other, space, make_jpeg(tmp_path / "suya.jpg", pattern=21))
+    clip = upload(owner, space, make_video(tmp_path / "clip.mp4"))
+    people = owner.post(f"/api/v1/spaces/{space}/tags", json={"name": "Personas", "asset_ids": [a, b]}).json()
+    trip = owner.post(f"/api/v1/spaces/{space}/albums", json={"name": "Viaje", "asset_ids": [a, b, clip]})
+    owner.post(f"/api/v1/spaces/{space}/albums", json={"name": "Boda", "asset_ids": [theirs, c]})
+    owner.post(f"/api/v1/spaces/{space}/albums", json={"name": "Por llenar"})
+    listing = {x["name"]: x for x in owner.get(f"/api/v1/spaces/{space}/albums").json()}
+    trip, wedding, empty = listing["Viaje"], listing["Boda"], listing["Por llenar"]
+    assert (trip["count"], trip["videos"], trip["tag_ids"]) == (3, 1, [people["id"]])
+    assert len(trip["uploader_ids"]) == 1 and len(wedding["uploader_ids"]) == 2
+    assert (wedding["videos"], wedding["tag_ids"]) == (0, [])
+    assert (empty["count"], empty["videos"], empty["uploader_ids"], empty["tag_ids"]) == (0, 0, [], [])
+    # Lo que está en la papelera no cuenta
+    batch(owner, space, [a, b], "review", state="discarded")
+    trip = next(x for x in owner.get(f"/api/v1/spaces/{space}/albums").json() if x["name"] == "Viaje")
+    assert (trip["count"], trip["tag_ids"]) == (1, [])
+
+
+def test_default_cover_is_one_that_can_be_shown(
+    owner: Person, three: list[str], sessions: sessionmaker[Session]
+) -> None:
+    space = owner.spaces["Pareja"]
+    newest, older, _ = three
+    with sessions() as db:
+        db.execute(text("UPDATE assets SET taken_at_local = '2026-05-01' WHERE id = :i"), {"i": newest})
+        db.execute(
+            text("UPDATE assets SET taken_at_local = '2026-04-01', processing_state = 'ready' WHERE id = :i"),
+            {"i": older},
+        )
+        db.commit()
+    url = f"/api/v1/spaces/{space}/albums"
+    owner.post(url, json={"name": "Feria", "asset_ids": [newest, older]})
+    assert owner.get(url).json()[0]["cover_asset_id"] == older
+    with sessions() as db:
+        db.execute(text("UPDATE assets SET processing_state = 'ready' WHERE id = :i"), {"i": newest})
+        db.commit()
+    assert owner.get(url).json()[0]["cover_asset_id"] == newest
+
+
+def test_merge_albums(owner: Person, three: list[str], engine: Engine, new_client) -> None:  # type: ignore[no-untyped-def]
+    space = owner.spaces["Pareja"]
+    a, b, c = three
+    albums = f"/api/v1/spaces/{space}/albums"
+
+    def create(name: str, ids: list[str], **more: object) -> str:
+        album = owner.post(albums, json={"name": name, "asset_ids": ids}).json()["id"]
+        owner.patch(f"{albums}/{album}", json=more)
+        return str(album)
+
+    trip = create("Galicia", [b], description="Verano", notes="Volver en otoño", cover_asset_id=b)
+    day = create("Galicia día 2", [a, b], description="Con Marta", notes="Hotel Mar", pinned=True)
+    extra = create("Galicia móvil", [c, a])
+    link = owner.post(f"{albums}/{day}/shares", json={}).json()
+
+    lector = join(new_client(), engine, invite(owner, space, "viewer"), "lector")
+    assert lector.post(f"{albums}/{trip}/merge", json={"album_ids": [day]}).status_code == 403
+    assert owner.post(f"{albums}/{trip}/merge", json={"album_ids": [trip]}).json()["code"] == "same_album"
+    # Si uno no existe no se une ninguno
+    missing = owner.post(f"{albums}/{trip}/merge", json={"album_ids": [day, a]})
+    assert missing.status_code == 404 and len(owner.get(albums).json()) == 3
+
+    merged = owner.post(f"{albums}/{trip}/merge", json={"album_ids": [day, extra, day]})
+    assert merged.status_code == 200, merged.text
+    out = merged.json()
+    assert (out["id"], out["name"], out["count"], out["cover_asset_id"]) == (trip, "Galicia", 3, b)
+    assert out["pinned"] is True
+    # La descripción del otro no acaba en la que enseña el enlace público
+    assert out["description"] == "Verano"
+    assert out["notes"] == "Volver en otoño\n\nGalicia día 2: Con Marta\nHotel Mar"
+    assert [x["id"] for x in owner.get(albums).json()] == [trip]
+    assert members(owner, space, trip, order="album") == [b, a, c]
+    assert all(owner.get(f"/api/v1/assets/{i}").status_code == 200 for i in three)
+    assert new_client().get(f"/api/v1/public/albums/{link['url'].rsplit('/', 1)[-1]}").status_code == 404
+    event = owner.get(f"/api/v1/spaces/{space}/activity").json()[0]
+    assert event["action"] == "album.merged"
+    assert event["detail"] == {"album": "Galicia", "merged": ["Galicia día 2", "Galicia móvil"], "count": 2}
+
+
+def test_merge_refuses_to_cut_notes(owner: Person) -> None:
+    space = owner.spaces["Pareja"]
+    albums = f"/api/v1/spaces/{space}/albums"
+    ids = [owner.post(albums, json={"name": f"Álbum {i}"}).json()["id"] for i in range(2)]
+    for i in ids:
+        owner.patch(f"{albums}/{i}", json={"notes": "x" * 3000})
+    response = owner.post(f"{albums}/{ids[0]}/merge", json={"album_ids": [ids[1]]})
+    assert response.json()["code"] == "notes_too_long"
+    assert len(owner.get(albums).json()) == 2
+
+
+def test_uploads_follow_a_merged_album(owner: Person, three: list[str], tmp_path: Path) -> None:
+    """El móvil puede llevar cientos de fotos en cola para un álbum que ya se ha unido a otro."""
+    space = owner.spaces["Pareja"]
+    albums = f"/api/v1/spaces/{space}/albums"
+    first, second, last = (owner.post(albums, json={"name": n}).json()["id"] for n in ("Uno", "Dos", "Tres"))
+
+    def start(photo: Path) -> Any:
+        fields = {"filename": photo.name, "sha256": sha256(photo), "space_id": space, "album_id": first}
+        meta = ",".join(f"{k} {base64.b64encode(v.encode()).decode()}" for k, v in fields.items())
+        size = str(photo.stat().st_size)
+        return owner.post("/api/v1/uploads", headers={**TUS, "Upload-Length": size, "Upload-Metadata": meta})
+
+    halfway = make_jpeg(tmp_path / "a-medias.jpg", pattern=11)
+    location = start(halfway).headers["location"]
+    owner.post(f"{albums}/{second}/merge", json={"album_ids": [first]})
+    owner.post(f"{albums}/{last}/merge", json={"album_ids": [second]})  # y ese, a otro más
+    one = tus_patch(owner, location, halfway.read_bytes(), 0).headers["carrete-asset-id"]
+    queued = make_jpeg(tmp_path / "en-cola.jpg", pattern=12)
+    two = tus_patch(owner, start(queued).headers["location"], queued.read_bytes(), 0).headers[
+        "carrete-asset-id"
+    ]
+    assert start(make_jpeg(tmp_path / "ya-estaba.jpg", pattern=0, color=(0, 90, 140))).status_code == 409
+    assert set(members(owner, space, last)) == {one, two, three[0]}
 
 
 def test_albums_are_isolated(owner: Person, three: list[str]) -> None:

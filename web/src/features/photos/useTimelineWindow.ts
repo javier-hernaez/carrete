@@ -1,13 +1,16 @@
-import { useQueries, useQuery, type QueryObserverResult } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useQueries, useQuery, useQueryClient, type QueryObserverResult } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { api, type AssetItem, type AssetPage, type DayCount } from "../../api/client";
+import { api, type AssetPage, type DayCount } from "../../api/client";
 import { toApiParams, type PhotoFilters } from "./filters";
+import { joinTimeline } from "./timeline";
 
 /** Elementos por petición. Con la cuadrícula del móvil son unas 60 filas: varias pantallas. */
 export const WINDOW_PAGE = 240;
 /** Páginas que se mantienen a la vez; las demás siguen en la caché un rato y vuelven al instante. */
 const KEEP = 12;
+/** Cada cuánto se vuelve a mirar mientras siguen entrando fotos. */
+const REFRESH_MS = 4000;
 
 /**
  * Línea temporal entera sin descargarla entera. Primero llega cuántos elementos hay cada día (poco
@@ -17,6 +20,7 @@ const KEEP = 12;
  * ThumbHash difuminado de cada foto hasta que carga la miniatura.
  */
 export function useTimelineWindow(spaceId: string, filters: PhotoFilters) {
+  const queryClient = useQueryClient();
   const key = `${spaceId}|${JSON.stringify(filters)}`;
   const days = useQuery({
     // Bajo «assets»: lo que invalida la lista (subir, mover, borrar) invalida también los días.
@@ -62,24 +66,40 @@ export function useTimelineWindow(spaceId: string, filters: PhotoFilters) {
           toApiParams(filters, { limit: String(WINDOW_PAGE), offset: String(page * WINDOW_PAGE) }),
         ),
       enabled: days.isSuccess && page * WINDOW_PAGE < Math.max(total, 1),
-      refetchInterval: (q: { state: { data?: AssetPage | undefined } }) =>
-        q.state.data?.items.some((i) => i.processing_state === "pending") ? 4000 : false,
     })),
     combine,
   });
 
-  const items = useMemo(() => {
-    const out: (AssetItem | undefined)[] = new Array<AssetItem | undefined>(total);
-    pages.forEach((page, i) => {
-      loaded.data[i]?.items.forEach((asset, j) => {
-        const at = page * WINDOW_PAGE + j;
-        if (at < total) out[at] = asset;
-      });
-    });
-    return out;
-  }, [pages, loaded.data, total]);
+  const {
+    days: list,
+    items,
+    stale,
+  } = useMemo(
+    () =>
+      joinTimeline(
+        days.data?.days ?? [],
+        pages.flatMap((page, i) => {
+          const data = loaded.data[i];
+          return data ? [{ from: page * WINDOW_PAGE, items: data.items }] : [];
+        }),
+      ),
+    [days.data, pages, loaded.data],
+  );
 
-  const list = useMemo<DayCount[]>(() => days.data?.days ?? [], [days.data]);
+  // Los días y las fotos se vuelven a pedir a la vez: por separado, uno de los dos se queda atrás.
+  const moving = stale || items.some((i) => i?.processing_state === "pending");
+  const idle = !days.isFetching && !loaded.fetching;
+  useEffect(() => {
+    if (!moving || !idle) return;
+    const timer = window.setTimeout(() => {
+      for (const part of ["days", "window"])
+        void queryClient.invalidateQueries({ queryKey: ["assets", spaceId, part] });
+    }, REFRESH_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [moving, idle, queryClient, spaceId]);
+
   return {
     days: list,
     total: days.data?.total,
