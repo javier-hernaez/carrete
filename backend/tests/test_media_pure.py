@@ -77,6 +77,11 @@ def test_only_photo_formats_are_decoded(tmp_path: Path) -> None:
         ("20230415_183012(0).jpg", datetime(2023, 4, 15, 18, 30, 12)),
         ("Captura de pantalla 2023-04-15 a las 18.30.12.png", datetime(2023, 4, 15, 18, 30, 12)),
         ("Screen Shot 2023-04-15 at 6.30.12.png", datetime(2023, 4, 15, 6, 30, 12)),
+        ("WhatsApp Image 2023-04-15 at 6.30.12 PM.jpeg", datetime(2023, 4, 15, 18, 30, 12)),
+        ("WhatsApp Image 2023-04-15 at 12.05.00 AM (1).jpeg", datetime(2023, 4, 15, 0, 5, 0)),
+        ("Screenshot 2023-04-15 at 12.30.12\u202fPM.png", datetime(2023, 4, 15, 12, 30, 12)),
+        ("Captura de pantalla 2023-04-15 a las 6.30.12 p. m..png", datetime(2023, 4, 15, 18, 30, 12)),
+        ("WhatsApp Image 2023-04-15 at 18.30.12 Pamplona.jpeg", datetime(2023, 4, 15, 18, 30, 12)),
         ("signal-2023-04-15-183012.jpg", datetime(2023, 4, 15, 18, 30, 12)),
         ("viaje/2023-04-15 playa.jpg", datetime(2023, 4, 15, 12, 0, 0)),
         ("scan_19991231.jpg", datetime(1999, 12, 31, 12, 0, 0)),
@@ -92,6 +97,29 @@ def test_pixel_filenames_are_utc() -> None:
     assert parsed == (datetime(2023, 4, 15, 16, 30, 12), 0)
     found = dates.deduce(filename="PXL_20230715_163012345.jpg", uploaded_at=UPLOADED, default_tz=MADRID)
     assert found.local == datetime(2023, 7, 15, 18, 30, 12) and found.offset_minutes == 120
+
+
+def test_names_with_a_timestamp_are_utc() -> None:
+    for name in ("FB_IMG_1681576212345.jpg", "1681576212345.jpg", "1681576212345~2.jpg"):
+        assert dates.parse_filename(name, today=date(2026, 1, 1)) == (datetime(2023, 4, 15, 16, 30, 12), 0)
+    # de mañana en adelante, o un número cualquiera: no es una fecha
+    for name in ("FB_IMG_1981576212345.jpg", "16815762123456.jpg", "FB_IMG_1000000000000.jpg"):
+        assert dates.parse_filename(name, today=date(2026, 1, 1)) is None
+
+
+def test_dates_only_possible_ones() -> None:
+    def source(**values: object) -> tuple[str, int]:
+        found = dates.deduce(uploaded_at=UPLOADED, default_tz=MADRID, **values)  # type: ignore[arg-type]
+        return found.source, found.local.year
+
+    assert source(exif_original="1957:06:01 12:00:00") == ("exif", 1957)  # foto de papel escaneada
+    assert source(exif_original="1980:01:01 00:00:00")[0] == "upload"  # cámara sin pila
+    assert source(exif_original="2099:01:01 00:00:00")[0] == "upload"
+    assert source(video_created_utc=datetime(2099, 1, 1, tzinfo=UTC))[0] == "upload"
+    assert source(video_created_utc=datetime(1904, 1, 1, tzinfo=UTC))[0] == "upload"
+    assert source(takeout_timestamp=-397_000_000) == ("takeout", 1957)
+    assert source(takeout_timestamp=10**15)[0] == "upload"
+    assert source(client_mtime_ms=10**25)[0] == "upload"
 
 
 @pytest.mark.parametrize(

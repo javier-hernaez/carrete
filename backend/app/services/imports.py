@@ -11,7 +11,7 @@ Protección del ZIP (fichero no fiable):
 - Se cuentan los bytes reales: una entrada que descomprime más de lo que declara se corta.
 
 Google Takeout guarda la fecha y la ubicación en ficheros ``.json`` aparte (``title``,
-``photoTakenTime.timestamp``, ``geoData``): se emparejan por carpeta y nombre original.
+``photoTakenTime.timestamp``, ``geoData``): se emparejan por carpeta y nombre del fichero (ver ``Sidecars``).
 """
 
 from __future__ import annotations
@@ -19,15 +19,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import uuid
 import zipfile
-from collections.abc import Iterator
+import zlib
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from app.db.models import Album, Import, Membership, Space, User
@@ -169,7 +172,8 @@ def parse_takeout(data: bytes) -> tuple[str, Takeout] | None:
         return None
     taken = meta.get("photoTakenTime") or meta.get("creationTime") or {}
     raw = taken.get("timestamp") if isinstance(taken, dict) else None
-    timestamp = int(raw) if isinstance(raw, (str, int)) and str(raw).isdigit() else None
+    # Con signo: las fotos escaneadas de antes de 1970 van en negativo
+    timestamp = int(raw) if isinstance(raw, (str, int)) and re.fullmatch(r"-?\d{1,12}", str(raw)) else None
     geo = meta.get("geoData") or {}
     lat = geo.get("latitude") if isinstance(geo, dict) else None
     lon = geo.get("longitude") if isinstance(geo, dict) else None
@@ -178,6 +182,71 @@ def parse_takeout(data: bytes) -> tuple[str, Takeout] | None:
         return meta["title"], Takeout(timestamp)
     assert isinstance(lat, (int, float)) and isinstance(lon, (int, float))
     return meta["title"], Takeout(timestamp, float(lat), float(lon))
+
+
+class Sidecars:
+    """Qué ``.json`` de Google Takeout es de cada foto.
+
+    El título no basta: dos fotos llamadas igual en la misma carpeta salen como ``foto.jpg`` y
+    ``foto(1).jpg``, las dos con el título ``foto.jpg``. Manda el nombre del fichero, con sus rarezas: el
+    número va detrás de la extensión (``foto.jpg(1).json``), el ``.supplemental-metadata`` puede venir cortado
+    y los nombres largos también. Ante la duda no se empareja: una fecha de otra foto es peor que ninguna.
+    """
+
+    SUFFIX = ".supplemental-metadata"
+    LONG = 40  # Takeout corta los nombres hacia los 46 caracteres
+    EDITED = re.compile(r"-(?:edited|editad[oa])(?=\.\w+$)")
+    NUMBER = re.compile(r"\((\d+)\)(?=\.\w+$|$)")
+
+    def __init__(self) -> None:
+        self.by_folder: dict[str, list[tuple[str, str, str, Takeout]]] = {}
+
+    def add(self, path: PurePosixPath, title: str, takeout: Takeout) -> None:
+        base = path.name.lower()[: -len(".json")]
+        number = re.search(r"\((\d+)\)$", base)
+        if number:
+            base = base[: number.start()]
+        cut = base.rfind(".")
+        if cut > 0 and self.SUFFIX.startswith(base[cut:]):
+            base = base[:cut]
+        entry = (base, number.group(1) if number else "", title.lower(), takeout)
+        self.by_folder.setdefault(str(path.parent), []).append(entry)
+
+    def find(self, path: PurePosixPath) -> Takeout | None:
+        entries = self.by_folder.get(str(path.parent))
+        if not entries:
+            return None
+        name = self.EDITED.sub("", path.name.lower())
+        number = self.NUMBER.search(name)
+        plain, n = (name[: number.start()] + name[number.end() :], number.group(1)) if number else (name, "")
+        stem = plain.rpartition(".")[0] or plain
+        rules: list[Callable[[str, str, str], bool]] = [
+            lambda base, k, title: (base, k) in ((name, ""), (plain, n)),
+            lambda base, k, title: not number and not k and title == name,
+            # nombres cortados: el del .json es el principio del de la foto (o al revés)
+            lambda base, k, title: k == n and len(base) >= self.LONG and plain.startswith(base),
+            lambda base, k, title: k == n and len(stem) >= self.LONG and title.startswith(stem),
+            # la parte en vídeo de una foto en movimiento comparte el .json de la foto
+            lambda base, k, title: k == n and base.rpartition(".")[0] == stem,
+        ]
+        for rule in rules:
+            found = [takeout for base, k, title, takeout in entries if rule(base, k, title)]
+            if found:
+                return found[0] if len(found) == 1 else None
+        return None
+
+
+def _modified(info: zipfile.ZipInfo) -> int | None:
+    """La fecha de la entrada en milisegundos. Hay programas que escriben 60 segundos o el mes 0."""
+    try:
+        when = datetime(*info.date_time, tzinfo=UTC)
+    except ValueError:
+        return None
+    return int(when.timestamp() * 1000) if when.year >= 1990 else None
+
+
+# Lo que puede pasarle a una entrada estropeada: se apunta y se sigue con las demás.
+DAMAGED = (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, ValueError, DataError)
 
 
 def _entries(zf: zipfile.ZipFile, counts: Counts) -> Iterator[zipfile.ZipInfo]:
@@ -204,13 +273,17 @@ def import_zip(
     counts = Counts()
     with zipfile.ZipFile(zip_path) as zf:
         entries = list(_entries(zf, counts))
-        sidecars: dict[tuple[str, str], Takeout] = {}
+        sidecars = Sidecars()
         for info in entries:
             if info.filename.lower().endswith(".json") and info.file_size <= MAX_SIDECAR:
-                parsed = parse_takeout(zf.read(info))
+                name = PurePosixPath(info.filename.replace("\\", "/"))
+                try:
+                    parsed = parse_takeout(zf.read(info))
+                except DAMAGED as exc:
+                    counts.errors.append(f"{name.name}: {exc}")
+                    continue
                 if parsed:
-                    folder = str(PurePosixPath(info.filename).parent)
-                    sidecars[(folder, parsed[0].lower())] = parsed[1]
+                    sidecars.add(name, *parsed)
         total = 0
         for info in entries:
             name = PurePosixPath(info.filename.replace("\\", "/"))
@@ -227,13 +300,6 @@ def import_zip(
             if total > max_total_bytes:
                 counts.errors.append("Se ha parado: no queda espacio libre suficiente")
                 break
-            mtime = (
-                int(datetime(*info.date_time, tzinfo=UTC).timestamp() * 1000)
-                if info.date_time[0] >= 1990
-                else None
-            )
-            folder = str(name.parent)
-            takeout = sidecars.get((folder, name.name.lower()))
             try:
                 with zf.open(info) as stream:
                     ingest(
@@ -243,17 +309,20 @@ def import_zip(
                         user_id=user_id,
                         stream=stream,
                         filename=name.name,
-                        relative_path=str(name) if folder != "." else None,
+                        relative_path=str(name) if str(name.parent) != "." else None,
                         limit=max(info.file_size, 1),
-                        mtime_ms=mtime,
+                        mtime_ms=_modified(info),
                         album_id=album_id,
-                        takeout=takeout,
+                        takeout=sidecars.find(name),
                         counts=counts,
                     )
                 db.commit()
-            except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
+            except DAMAGED as exc:
                 db.rollback()
-                counts.errors.append(f"{name.name}: {exc}")
+                log.warning("Entrada de un ZIP sin importar: %s", exc.__class__.__name__)
+                # el mensaje de la base de datos lleva la consulta entera: no es para enseñarlo
+                why = "nombre o fecha no válidos" if isinstance(exc, DataError) else exc
+                counts.errors.append(f"{name.name}: {why}")
     return counts
 
 
@@ -347,7 +416,9 @@ def run_import(
             max_total_bytes=max(0, storage.free_bytes() - min_free),
             album_id=record.album_id,
         )
-    except (zipfile.BadZipFile, ValueError) as exc:
+    except Exception as exc:  # sea lo que sea, que no se quede para siempre en «importando»
+        if not isinstance(exc, (zipfile.BadZipFile, ValueError)):
+            log.exception("Importación %s", import_id)
         db.rollback()
         record = db.get(Import, import_id)
         assert record is not None

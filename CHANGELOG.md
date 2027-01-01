@@ -65,6 +65,18 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - El resumen del año ya no falla entero porque una foto no se pueda leer, y si falla se vuelve a intentar al día
   siguiente.
 - Administración ya no enseña como fallo un trabajo que después salió bien.
+- «Resolver las evidentes» solo manda a la papelera copias de verdad. Comparaba las fotos en cadena, así que
+  se llevaba también las de una ráfaga y otras que solo se parecían: ahora cada una se compara con la que se queda,
+  dos fotos de cámara hechas a distinta hora no son nunca copias, y lo dudoso sigue pendiente de mirar.
+- Una foto en negro, blanca o lisa ya no «se parece» a todas las demás lisas.
+- Fechas: se entienden las de doce horas (a. m. y p. m.) y las de `FB_IMG_…`, valen las fotos antiguas escaneadas con
+  su fecha, y se descartan las que pone una cámara sin hora y las que son posteriores a la subida.
+- Una fecha de modificación imposible ya no hace fallar la subida cuando ya está todo subido.
+- Importar un ZIP con una entrada dañada se salta esa foto y lo dice, en vez de quedarse a medias; las fichas de
+  Google con el nombre recortado o con número se encuentran; y una importación que falla se ve como fallida.
+- Si la portada elegida para un álbum está en la papelera, sale otra foto en vez de un hueco.
+- Los nombres larguísimos con tildes o emoji se recortan sin pasarse de lo que admite el disco.
+- Al fijar o mover fechas a mano, un año imposible se rechaza con un aviso claro.
 
 ### Seguridad
 

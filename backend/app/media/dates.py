@@ -16,7 +16,11 @@ from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from pathlib import PurePath
 from zoneinfo import ZoneInfo
 
-MIN_YEAR = 1990
+MIN_YEAR = 1990  # para lo que se deduce (nombre, modificación): antes no había fotos digitales
+# La fecha que trae la propia foto sí puede ser más antigua: se pone al escanear las de papel. Menos las que
+# dejan las cámaras sin pila y los vídeos sin fecha, que es el principio de su calendario.
+MIN_EXIF_YEAR = 1840
+CLOCK_RESET = {date(1904, 1, 1), date(1970, 1, 1), date(1980, 1, 1)}
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,9 @@ class _Pattern:
     utc: bool = False  # los nombres de Pixel van en UTC
 
 
+# «6.30.12 PM»: macOS separa con un espacio estrecho
+_AMPM = r"(?:\s?(?P<ap>[AP])\.?\s?M\b)?"
+
 _D = r"(?P<y>\d{4})[-_.]?(?P<m>\d{2})[-_.]?(?P<d>\d{2})"
 _T = r"(?P<H>\d{2})[-_.:h]?(?P<M>\d{2})[-_.:m]?(?P<S>\d{2})"
 
@@ -46,7 +53,7 @@ _PATTERNS: list[_Pattern] = [
     _Pattern(
         re.compile(
             r"WhatsApp (?:Image|Video|Imagen|V[ií]deo|Audio) (?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})"
-            r" (?:at|a las) (?P<H>\d{1,2})[.:](?P<M>\d{2})[.:](?P<S>\d{2})",
+            r" (?:at|a las) (?P<H>\d{1,2})[.:](?P<M>\d{2})[.:](?P<S>\d{2})" + _AMPM,
             re.I,
         )
     ),
@@ -61,7 +68,7 @@ _PATTERNS: list[_Pattern] = [
     _Pattern(
         re.compile(
             r"(?:Captura de pantalla|Screen Shot|Screenshot) (?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})"
-            r" (?:a las|at) (?P<H>\d{1,2})[.:](?P<M>\d{2})[.:](?P<S>\d{2})",
+            r" (?:a las|at) (?P<H>\d{1,2})[.:](?P<M>\d{2})[.:](?P<S>\d{2})" + _AMPM,
             re.I,
         )
     ),
@@ -74,6 +81,27 @@ _PATTERNS: list[_Pattern] = [
 ]
 
 
+# Facebook y otras apps del móvil: FB_IMG_1681576212345.jpg o 1681576212345.jpg (milisegundos desde 1970)
+_EPOCH_MS = re.compile(r"^(?:FB_IMG_|FB_VID_)?(1\d{12})(?:\D|$)", re.I)
+
+
+def _hour(text: str | None, half: str | None) -> int:
+    if text is None:
+        return 12  # solo fecha (p. ej. WhatsApp): mediodía, para que ningún desfase la cambie de día
+    hour = int(text)
+    if half and 1 <= hour <= 12:
+        return hour % 12 + (12 if half.upper() == "P" else 0)
+    return hour
+
+
+def from_epoch(seconds: float) -> datetime | None:
+    """Un instante en UTC, o None si el número se sale del calendario."""
+    try:
+        return datetime.fromtimestamp(seconds, UTC)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def parse_filename(name: str, *, today: date | None = None) -> tuple[datetime, int | None] | None:
     """Fecha y hora deducidas del nombre. Devuelve (hora local, desfase en minutos) o None."""
     stem = PurePath(name.replace("\\", "/")).name
@@ -81,14 +109,12 @@ def parse_filename(name: str, *, today: date | None = None) -> tuple[datetime, i
     for pattern in _PATTERNS:
         for match in pattern.regex.finditer(stem):
             parts = match.groupdict()
-            hour = parts.get("H")
             try:
-                # Solo fecha (p. ej. WhatsApp): mediodía, para que ningún desfase la cambie de día.
                 value = datetime(
                     int(parts["y"]),
                     int(parts["m"]),
                     int(parts["d"]),
-                    int(hour) if hour is not None else 12,
+                    _hour(parts.get("H"), parts.get("ap")),
                     int(parts.get("M") or 0),
                     int(parts.get("S") or 0),
                 )
@@ -99,6 +125,10 @@ def parse_filename(name: str, *, today: date | None = None) -> tuple[datetime, i
             if pattern.utc:
                 return value, 0
             return value, None
+    epoch = _EPOCH_MS.match(stem)
+    instant = from_epoch(int(epoch.group(1)) / 1000) if epoch else None
+    if instant is not None and instant.year >= 2005 and instant.date() <= limit:
+        return instant.replace(tzinfo=None, microsecond=0), 0
     return None
 
 
@@ -117,7 +147,7 @@ def parse_exif_datetime(value: object) -> datetime | None:
         parsed = datetime(y, mo, d, h, mi, se)
     except ValueError:
         return None
-    return parsed if parsed.year >= MIN_YEAR else None
+    return parsed if parsed.year >= MIN_EXIF_YEAR and parsed.date() not in CLOCK_RESET else None
 
 
 def parse_offset(value: object) -> int | None:
@@ -150,18 +180,26 @@ def deduce(
     default_tz: tzinfo | None = None,
 ) -> CaptureDate:
     tz = default_tz or ZoneInfo("Europe/Madrid")
+    # Una cámara con el año mal puesto (2099) dejaría la foto la primera para siempre. Dos días de margen por
+    # la zona horaria y los relojes algo adelantados.
+    latest = (uploaded_at + timedelta(days=2)).astimezone(UTC).replace(tzinfo=None)
     exif = parse_exif_datetime(exif_original)
-    if exif is not None:
+    if exif is not None and exif <= latest:
         return CaptureDate(exif, parse_offset(exif_offset), "exif")
-    if video_created_utc is not None and video_created_utc.year >= MIN_YEAR:
+    if (
+        video_created_utc is not None
+        and video_created_utc.year >= MIN_YEAR
+        and video_created_utc.astimezone(UTC).replace(tzinfo=None) <= latest
+    ):
         # Los vídeos guardan la hora en UTC. Sin más datos, se muestra en la zona por defecto.
         zone: tzinfo = (
             timezone(timedelta(minutes=gps_offset_minutes)) if gps_offset_minutes is not None else tz
         )
         local, video_offset = _from_instant(video_created_utc, zone)
         return CaptureDate(local, video_offset, "video")
-    if takeout_timestamp:
-        local, offset = _from_instant(datetime.fromtimestamp(takeout_timestamp, UTC), tz)
+    taken = from_epoch(takeout_timestamp) if takeout_timestamp else None
+    if taken is not None and taken.year >= MIN_EXIF_YEAR and taken.replace(tzinfo=None) <= latest:
+        local, offset = _from_instant(taken, tz)
         return CaptureDate(local, offset, "takeout")
     if filename:
         parsed = parse_filename(filename, today=uploaded_at.date())
@@ -172,8 +210,8 @@ def deduce(
                 return CaptureDate(local, utc_offset, "filename")
             return CaptureDate(value, name_offset, "filename")
     if client_mtime_ms and client_mtime_ms > 0:
-        instant = datetime.fromtimestamp(client_mtime_ms / 1000, UTC)
-        if instant.year >= MIN_YEAR and instant <= uploaded_at + timedelta(days=1):
+        instant = from_epoch(client_mtime_ms / 1000)
+        if instant is not None and instant.year >= MIN_YEAR and instant <= uploaded_at + timedelta(days=1):
             local, offset = _from_instant(instant, tz)
             return CaptureDate(local, offset, "mtime")
     local, offset = _from_instant(uploaded_at, tz)

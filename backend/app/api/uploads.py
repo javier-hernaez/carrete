@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import DB, FullAuth, SettingsDep, TurnDep
 from app.config import Settings
 from app.db.models import Upload, User
-from app.media import sniff
+from app.media import dates, sniff
 from app.services import assets, spaces
 from app.services.errors import Conflict, Invalid, NotFound, ServiceError
 from app.storage.files import Storage, sha256_file
@@ -92,6 +92,15 @@ def _clean_filename(name: str) -> str:
     return name[:255] or "sin-nombre"
 
 
+def _mtime(value: str) -> int | None:
+    """Milisegundos desde 1970. Una fecha imposible se ignora al empezar: si no, falla con todo ya subido."""
+    if not (value.isascii() and value.isdigit()):
+        return None
+    if len(value) > 18:  # eso no lo manda ningún dispositivo
+        raise Invalid("La fecha de modificación no es válida")
+    return int(value) if dates.from_epoch(int(value) / 1000) is not None else None
+
+
 @router.options("", include_in_schema=False)
 def tus_options(settings: SettingsDep) -> Response:
     return Response(
@@ -150,7 +159,6 @@ def create_upload(
             db.commit()
         raise Conflict("Ya estaba en este espacio", code="duplicate")
 
-    mtime = meta.get("mtime", "")
     upload = Upload(
         user_id=current.user.id,
         space_id=space_id,
@@ -159,7 +167,7 @@ def create_upload(
         relative_path=(meta.get("relative_path") or None),
         declared_size=upload_length,
         declared_sha256=sha,
-        client_mtime_ms=int(mtime) if mtime.isascii() and mtime.isdigit() else None,
+        client_mtime_ms=_mtime(meta.get("mtime", "")),
         uploaded_via="android" if current.session.kind == "device" else "web",
         expires_at=datetime.now(UTC) + UPLOAD_TTL,
     )
