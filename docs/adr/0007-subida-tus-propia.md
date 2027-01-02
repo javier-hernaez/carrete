@@ -29,6 +29,8 @@ Implementación propia en `backend/app/api/uploads.py` (~300 líneas), con `tus-
 - `Upload-Checksum: sha256 …` opcional por trozo; si no coincide, se descarta el trozo (código 460).
 - El cliente identifica la subida por `espacio + SHA-256`: puede reanudarla tras cerrar la pestaña.
 - Al terminar, el servidor responde con `Carrete-Asset-Id` y `Carrete-Duplicate`.
+- En cada subida escribe una sola petición. Si llega otra con el mismo trozo, la anterior deja de escribir; si la
+  anterior ya lo tenía todo, la nueva espera a que acabe y recibe un 409 para que el cliente consulte el estado.
 - Las subidas abandonadas se borran a las 48 h (tarea de mantenimiento del `worker`).
 
 ## Consecuencias
