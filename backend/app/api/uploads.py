@@ -11,11 +11,13 @@ Extensiones: *creation*, *termination*, *checksum* (``sha256`` por trozo, opcion
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
 import logging
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePath
 from typing import Annotated
@@ -42,6 +44,7 @@ MAX_CHUNK = 50 * 1024 * 1024
 UPLOAD_TTL = timedelta(hours=48)
 TUS_HEADERS = {"Tus-Resumable": TUS_VERSION, "Cache-Control": "no-store"}
 DISK_FULL = "No queda espacio libre suficiente en el servidor. Avisa al administrador."
+FINISHING_WAIT = 60.0  # segundos
 
 
 class PayloadTooLarge(ServiceError):
@@ -62,6 +65,27 @@ class ChecksumMismatch(ServiceError):
 class UnsupportedType(ServiceError):
     status = 415
     code = "unsupported_type"
+
+
+class Writer:
+    """La petición que escribe en el fichero de una subida. Solo hay una, y manda la última en llegar.
+
+    El móvil que no recibe respuesta a tiempo repite el trozo mientras la petición anterior sigue viva. Si la
+    anterior aún estaba recibiendo, deja de escribir. Si ya lo tenía todo, está comprobándolo y guardándolo
+    (con un vídeo largo tarda): el fichero no se toca y quien repite espera a que acabe.
+    """
+
+    def __init__(self) -> None:
+        self.finishing = False
+        self.ended = asyncio.Event()
+
+
+def writers_dep(request: Request) -> dict[uuid.UUID, Writer]:
+    writers: dict[uuid.UUID, Writer] = request.app.state.writers
+    return writers
+
+
+WritersDep = Annotated[dict[uuid.UUID, Writer], Depends(writers_dep)]
 
 
 def storage_dep(settings: SettingsDep) -> Storage:
@@ -213,6 +237,7 @@ async def upload_chunk(
     turn: TurnDep,
     settings: SettingsDep,
     storage: StorageDep,
+    writers: WritersDep,
     upload_offset: Annotated[int, Header(ge=0)],
     content_type: Annotated[str | None, Header()] = None,
     upload_checksum: Annotated[str | None, Header()] = None,
@@ -221,66 +246,112 @@ async def upload_chunk(
         raise UnsupportedType(
             "Content-Type debe ser application/offset+octet-stream", code="bad_content_type"
         )
-    upload = await run_in_threadpool(_own_upload, db, current.user, upload_id)
-    if upload_offset != upload.offset:
-        raise Conflict(
-            "El desplazamiento no coincide; consulta el estado y reanuda",
-            code="offset_mismatch",
-            offset=upload.offset,
-        )
+    expected_digest = _expected_digest(upload_checksum)
+    await run_in_threadpool(_own_upload, db, current.user, upload_id)
 
-    expected_digest: bytes | None = None
-    if upload_checksum:
-        algorithm, _, value = upload_checksum.partition(" ")
-        if algorithm != "sha256":
-            raise Invalid("Algoritmo de suma de comprobación no admitido", code="bad_checksum_algorithm")
+    before = writers.get(upload_id)
+    if before is not None and before.finishing:
+        await run_in_threadpool(db.commit)
+        turn.leave()
+        with suppress(TimeoutError):
+            await asyncio.wait_for(before.ended.wait(), FINISHING_WAIT)
+        raise Conflict("Ese trozo ya había llegado; consulta el estado y reanuda", code="offset_mismatch")
+    writer = writers[upload_id] = Writer()
+    try:
+        # Se vuelve a leer: entre la primera lectura y ahora, la petición anterior ha podido acabar.
+        db.expire_all()
+        upload = await run_in_threadpool(_own_upload, db, current.user, upload_id)
+        if upload_offset != upload.offset:
+            raise Conflict(
+                "El desplazamiento no coincide; consulta el estado y reanuda",
+                code="offset_mismatch",
+                offset=upload.offset,
+            )
+
+        # Al empezar solo se miró que cupiera esta: varias a la vez, juntas, podrían llenar el disco.
+        if storage.free_bytes() < settings.min_free_bytes:
+            raise InsufficientStorage(DISK_FULL)
+        if not storage.upload_path(upload_id).exists():
+            await run_in_threadpool(_give_up, db, upload)
+
+        # El trozo llega a la velocidad del móvil: entretanto, la conexión y el turno son para los demás.
+        await run_in_threadpool(db.commit)
+        turn.leave()
+        received = await _receive(request, storage, upload, expected_digest, writer, writers)
+        await turn.take()
+        upload.offset += received
+        headers = {**TUS_HEADERS, "Upload-Offset": str(upload.offset)}
+        if upload.offset < upload.declared_size:
+            await run_in_threadpool(db.commit)
+            return Response(status_code=204, headers=headers)
         try:
-            expected_digest = base64.b64decode(value, validate=True)
-        except ValueError as exc:
-            raise Invalid("Suma de comprobación mal codificada", code="bad_checksum") from exc
+            asset_id, duplicate = await run_in_threadpool(_finalize, db, settings, storage, upload)
+        except ImportQueued as queued:
+            return Response(status_code=204, headers={**headers, "Carrete-Import-Id": queued.import_id})
+        headers |= {"Carrete-Asset-Id": str(asset_id), "Carrete-Duplicate": "1" if duplicate else "0"}
+        return Response(status_code=204, headers=headers)
+    finally:
+        if writers.get(upload_id) is writer:
+            del writers[upload_id]
+        writer.ended.set()
 
-    # Al empezar solo se miró que cupiera esta: varias a la vez, juntas, podrían llenar el disco.
-    if storage.free_bytes() < settings.min_free_bytes:
-        raise InsufficientStorage(DISK_FULL)
 
-    # El trozo llega a la velocidad del móvil: entretanto, la conexión y el turno son para los demás.
-    await run_in_threadpool(db.commit)
-    turn.leave()
+def _expected_digest(upload_checksum: str | None) -> bytes | None:
+    if not upload_checksum:
+        return None
+    algorithm, _, value = upload_checksum.partition(" ")
+    if algorithm != "sha256":
+        raise Invalid("Algoritmo de suma de comprobación no admitido", code="bad_checksum_algorithm")
+    try:
+        return base64.b64decode(value, validate=True)
+    except ValueError as exc:
+        raise Invalid("Suma de comprobación mal codificada", code="bad_checksum") from exc
 
-    path = storage.upload_path(upload.id)
+
+async def _receive(
+    request: Request,
+    storage: Storage,
+    upload: Upload,
+    expected_digest: bytes | None,
+    writer: Writer,
+    writers: dict[uuid.UUID, Writer],
+) -> int:
+    """Escribe el trozo a continuación de lo que ya había y dice cuántos bytes eran."""
     digest = hashlib.sha256()
     received = 0
     remaining = upload.declared_size - upload.offset
-    with path.open("r+b") as f:
+    # Sin búfer: lo que quedara en él se escribiría al cerrar, cuando quizá ya manda otra petición.
+    with storage.upload_path(upload.id).open("r+b", buffering=0) as f:
         f.seek(upload.offset)
         f.truncate()
         async for chunk in request.stream():
+            if writers.get(upload.id) is not writer:
+                raise Conflict("El trozo se está enviando otra vez", code="offset_mismatch")
             if not chunk:
                 continue
             received += len(chunk)
             if received > remaining:
                 f.truncate(upload.offset)
                 raise Invalid("Se han enviado más bytes de los declarados", code="too_many_bytes")
-            f.write(chunk)
+            pending = memoryview(chunk)
+            while pending:
+                pending = pending[f.write(pending) :]
             if expected_digest is not None:
                 digest.update(chunk)
+        if writers.get(upload.id) is not writer:
+            raise Conflict("El trozo se está enviando otra vez", code="offset_mismatch")
         if expected_digest is not None and digest.digest() != expected_digest:
             f.truncate(upload.offset)
             raise ChecksumMismatch("El trozo llegó dañado; se repetirá")
+        writer.finishing = True
+    return received
 
-    await turn.take()
-    upload.offset += received
-    headers = {**TUS_HEADERS, "Upload-Offset": str(upload.offset)}
-    if upload.offset < upload.declared_size:
-        await run_in_threadpool(db.commit)
-        return Response(status_code=204, headers=headers)
 
-    try:
-        asset_id, duplicate = await run_in_threadpool(_finalize, db, settings, storage, upload)
-    except ImportQueued as queued:
-        return Response(status_code=204, headers={**headers, "Carrete-Import-Id": queued.import_id})
-    headers |= {"Carrete-Asset-Id": str(asset_id), "Carrete-Duplicate": "1" if duplicate else "0"}
-    return Response(status_code=204, headers=headers)
+def _give_up(db: Session, upload: Upload) -> None:
+    """Un apagón entre guardar el original y apuntarlo deja la subida sin fichero: hay que empezar otra."""
+    upload.state = "failed"
+    db.commit()
+    raise NotFound("Esa subida se quedó a medias; vuelve a empezar", code="upload_gone")
 
 
 def _queue_zip_import(db: Session, storage: Storage, upload: Upload, path: Path) -> tuple[uuid.UUID, bool]:
@@ -313,6 +384,8 @@ class ImportQueued(Exception):
 def _finalize(db: Session, settings: Settings, storage: Storage, upload: Upload) -> tuple[uuid.UUID, bool]:
     """Comprueba el fichero completo y lo convierte en original. Invariante 3."""
     path = storage.upload_path(upload.id)
+    if not path.exists():  # se canceló o caducó mientras llegaba el último trozo
+        _give_up(db, upload)
     actual = sha256_file(path)
     if actual != upload.declared_sha256:
         upload.state = "failed"
@@ -359,8 +432,13 @@ def _finalize(db: Session, settings: Settings, storage: Storage, upload: Upload)
 
 
 @router.delete("/{upload_id}", status_code=204)
-def cancel_upload(upload_id: uuid.UUID, current: FullAuth, db: DB, storage: StorageDep) -> Response:
+def cancel_upload(
+    upload_id: uuid.UUID, current: FullAuth, db: DB, storage: StorageDep, writers: WritersDep
+) -> Response:
     upload = _own_upload(db, current.user, upload_id)
+    writer = writers.get(upload_id)
+    if writer is not None and writer.finishing:
+        raise Conflict("La subida ya está terminando", code="upload_finishing")
     upload.state = "cancelled"
     storage.upload_path(upload.id).unlink(missing_ok=True)
     db.commit()

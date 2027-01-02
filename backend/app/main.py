@@ -86,6 +86,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.state.engine = engine or get_engine()
     app.state.sessions = sessionmaker(bind=app.state.engine, expire_on_commit=False)
     app.state.turns = asyncio.Semaphore(MAX_REQUESTS)
+    app.state.writers = {}
     # Código del asistente inicial: el configurado o uno aleatorio por arranque.
     configured = settings.setup_token.get_secret_value() if settings.setup_token else None
     app.state.setup_token = configured or secrets.token_hex(12)
